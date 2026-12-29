@@ -1,6 +1,5 @@
 import * as transport from "./t3";
 
-/** Consume Package 1's scoped client when available; never send a remote key locally. */
 export function workspaceClient(threadId: string | null) {
   if (threadId && "threadClient" in transport && typeof transport.threadClient === "function") {
     const client: unknown = transport.threadClient(threadId);

@@ -11,7 +11,6 @@ import { executorApi, executorConnectionConfirmed as confirmed, type CatalogEntr
 type View = { kind: "catalog"; entry: CatalogEntry } | { kind: "list" } | { kind: "app"; app: ExecutorApp } | { kind: "connection"; connection: ExecutorConnection; app: ExecutorApp | null; reconnect?: ExecutorAccount };
 const statusLabel = (app: ExecutorApp) => ({ ready: "Ready", connected: "Connected", "needs-connection": "Needs sign-in", unknown: "Status unavailable" })[app.status];
 const ACRONYMS = new Set(["ai", "api", "crm", "erp", "hr", "it", "seo", "sql"]);
-/** Executor's categories are lowercase slugs; the catalog displays them as titles. */
 const categoryLabel = (name: string) => name.replace(/\p{L}+/gu, (word) => ACRONYMS.has(word) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1));
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Couldn't complete the apps request. Try again.";
@@ -133,7 +132,6 @@ export function ConnectApps({ onClose = () => openDialog(null), onBack, initialU
 
   const connect = (app: ExecutorApp, requirement: ExecutorRequirement, account?: ExecutorAccount) => {
     if (operation.current) return;
-    // Create only the direct sign-in popup in this user gesture, never a dashboard.
     const popup = window.open("about:blank", "_blank");
     if (popup) popup.opener = null;
     void perform("connect", () => executorApi.connect(app.id, requirement, account), (connection) => {

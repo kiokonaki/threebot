@@ -1,7 +1,5 @@
 import type { RuntimeRequest, TurnItem } from "./types";
 
-// These fields mirror T3's orchestrationV2 request contracts. TurnItem's
-// provider-specific fields arrive untyped, so narrow them at this boundary.
 export type ApprovalDecision = "accept" | "acceptForSession" | "acceptAlways" | "decline" | "cancel";
 export type ApprovalOption = { decision: ApprovalDecision; label: string; warning?: string };
 export type QuestionAnswer = string | string[];
@@ -30,7 +28,6 @@ function decision(value: unknown): ApprovalDecision | undefined {
 
 export function requestStatus(item: TurnItem, request?: RuntimeRequest): RequestStatus {
   if (request && request.status !== "pending") return request.status;
-  // Terminal turn items must not become actionable if a request snapshot lags.
   if (item.status === "cancelled" || item.status === "expired") return item.status;
   if (item.status === "completed") return "resolved";
   if (request?.responseCapability?.type === "not_resumable") return "unavailable";
@@ -82,14 +79,12 @@ export function questionAnswers(item: TurnItem, request?: RuntimeRequest): Quest
   }));
 }
 
-/** The matching turn answer owns the selection shown in the transcript. */
 export function questionAnswerMessageId(item: TurnItem): string | undefined {
   if (item.type !== "user_input_request") return;
   const requestId = record(item.questionAnswer)?.requestId;
   return typeof requestId === "string" && requestId.length > 0 ? `async-answer:${requestId}` : undefined;
 }
 
-/** An http(s) page, or null for anything else, so an agent can't make the card open another scheme. */
 function webPage(value: string): URL | null {
   try {
     const url = new URL(value);
@@ -97,10 +92,6 @@ function webPage(value: string): URL | null {
   } catch { return null; }
 }
 
-/**
- * The sign-in or setup page a secret card opens: the agent's `url` (newer T3 Code), else the one
- * link in its reason, as T3 Code's own card does. A bare link drops trailing sentence punctuation.
- */
 export function secretLink(item: TurnItem): { href: string; host: string } | null {
   if (typeof item.url === "string") {
     const url = webPage(item.url.trim());
@@ -119,6 +110,5 @@ export function secretLink(item: TurnItem): { href: string; host: string } | nul
 
 export function secretStatus(item: TurnItem): RequestStatus | "saved" | "declined" {
   if (item.secretStatus === "saved" || item.secretStatus === "declined" || item.secretStatus === "cancelled") return item.secretStatus;
-  // Secrets have no RuntimeRequest record; cancellation is on the turn item.
   return item.secretStatus === "pending" ? requestStatus(item) : "unavailable";
 }

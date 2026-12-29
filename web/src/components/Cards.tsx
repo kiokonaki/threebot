@@ -42,7 +42,6 @@ export function EventLine({ entry }: { entry: Extract<Entry, { kind: "event" }> 
   );
 }
 
-/** A routine's report, derived from T3's run; it is not a model turn and never wakes the Bot. */
 export function RoutineReportLine({ entry, bot }: { entry: Extract<Entry, { kind: "routine-report" }>; bot: Bot }) {
   return (
     <div className="fade-up flex flex-wrap items-center justify-start gap-x-2 gap-y-1 py-2 text-left text-[13px] text-muted sm:justify-center sm:text-center">
@@ -92,8 +91,6 @@ function CardHeader({ icon, title, status }: { icon: React.ReactNode; title: str
   );
 }
 
-// A fulfilled RPC acknowledges submission. Only server snapshots resolve cards.
-// The ref also guards multiple events before React commits disabled controls.
 type ResponseState = "idle" | "submitting" | "submitted" | "error";
 function useRequestResponse(pending: boolean) {
   const [state, setState] = useState<ResponseState>("idle");
@@ -109,7 +106,6 @@ function useRequestResponse(pending: boolean) {
       onSubmitted?.();
       setState("submitted");
     } catch {
-      // Never render raw transport errors: secret providers may echo input.
       locked.current = false;
       setState("error");
     }
@@ -124,7 +120,6 @@ function ResponseFeedback({ pending, state }: { pending: boolean; state: Respons
   </div>;
 }
 
-// ---------- approval ----------
 type ApprovalProps = { entry: Extract<Entry, { kind: "approval" }>; threadId: string };
 export function ApprovalCard(props: ApprovalProps) {
   return <ApprovalRequestCard key={`${props.threadId}:${props.entry.item.id}:${props.entry.item.requestId}`} {...props} />;
@@ -163,7 +158,6 @@ function ApprovalRequestCard({ entry, threadId }: ApprovalProps) {
   );
 }
 
-// ---------- question ----------
 type QuestionProps = { entry: Extract<Entry, { kind: "question" }>; threadId: string };
 export function QuestionCard(props: QuestionProps) {
   return <QuestionRequestCard key={`${props.threadId}:${props.entry.item.id}:${props.entry.item.requestId}`} {...props} />;
@@ -176,7 +170,6 @@ function QuestionRequestCard({ entry, threadId }: QuestionProps) {
   const { step, answers, custom, showCustom, response: responseState } = useSyncExternalStore(draft.subscribe, draft.getSnapshot, draft.getSnapshot);
   const [reviewStep, setReviewStep] = useState(0);
   const editor = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
-  // Dismiss resolves the runtime request, while cancelling the question item.
   const status = item.status === "cancelled" && request?.status === "resolved" ? "cancelled" : requestStatus(item, request);
   const pending = status === "pending";
   const resolved = status === "resolved";
@@ -214,8 +207,6 @@ function QuestionRequestCard({ entry, threadId }: QuestionProps) {
   const chosen = (value: string) => Array.isArray(selection) ? selection.includes(value) : selection === value;
   const values = resolved ? Array.isArray(selection) ? selection : typeof selection === "string" ? [selection] : [] : [];
   const customValues = values.filter((value) => !q.options.some((option) => (option.value ?? option.label) === value));
-  // Preserve literal proposed text. Custom responses are strings even on a
-  // multi-select question; offered multiple choices remain arrays, as in T3.
   const customAnswer = q.initialAnswer !== undefined ? custom : custom.trim();
   const hasCustom = showCustom && q.allowCustomAnswer && customAnswer.trim().length > 0;
   const currentAnswer = hasCustom ? customAnswer : Array.isArray(selection) ? selection.length ? selection : null : typeof selection === "string" && selection.length ? selection : null;
@@ -229,7 +220,6 @@ function QuestionRequestCard({ entry, threadId }: QuestionProps) {
   };
   const revealCustom = () => {
     if (!canEdit()) return;
-    // Keep reveal and focus in this explicit tap, so mobile keyboards may open.
     flushSync(() => draft.showCustom());
     editor.current?.focus({ preventScroll: true });
   };
@@ -250,7 +240,7 @@ function QuestionRequestCard({ entry, threadId }: QuestionProps) {
       {pending && q.multiSelect && <p className="question-hint">Choose all that apply</p>}
       {takeOver && <div className="pb-2"><Pill onClick={() => openDialog({ kind: "computer", slug: bot.slug })} className="w-full"><Monitor size={14} /> Take over</Pill></div>}
       {resolved && <div className="question-answer-summary"><span>Your answer</span><p>{values.map(value => q.options.find(option => (option.value ?? option.label) === value)?.label ?? value).join(", ")}</p></div>}
-      {/* Short choices are small pills in a row, with what they mean in one quiet line underneath. */}
+      {}
       <div className="question-options" data-layout={row ? "row" : "stack"}>
         {q.options.map((option, index) => {
           const value = option.value ?? option.label;
@@ -285,7 +275,6 @@ function QuestionRequestCard({ entry, threadId }: QuestionProps) {
   );
 }
 
-// ---------- secret ----------
 type SecretProps = { entry: Extract<Entry, { kind: "secret" }>; threadId: string };
 export function SecretCard(props: SecretProps) {
   return <SecretRequestCard key={`${props.threadId}:${props.entry.item.id}`} {...props} />;
@@ -294,8 +283,6 @@ export function SecretCard(props: SecretProps) {
 function SecretRequestCard({ entry, threadId }: SecretProps) {
   const { item } = entry;
   const privateInput = useRef<HTMLInputElement>(null);
-  // Keep the ref stable while typing, but clear detached nodes before effects
-  // run when another client resolves the request or the card unmounts.
   const attachPrivateInput = useCallback((element: HTMLInputElement | null) => {
     if (privateInput.current && privateInput.current !== element) privateInput.current.value = "";
     privateInput.current = element;
@@ -304,8 +291,6 @@ function SecretRequestCard({ entry, threadId }: SecretProps) {
   const status = secretStatus(item);
   const pending = status === "pending";
   const response = useRequestResponse(pending);
-  // Clear private input as soon as the authoritative card closes, including
-  // cancellation by another client while a save is still in flight.
   const clearPrivateInput = () => {
     if (privateInput.current) privateInput.current.value = "";
     setHasValue(false);
@@ -324,7 +309,7 @@ function SecretRequestCard({ entry, threadId }: SecretProps) {
             <a href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-pill-soft px-3.5 text-[13px] font-medium text-fg hover:bg-active">
               <span className="truncate">Open {link.host}</span><ExternalLink size={13} className="shrink-0" />
             </a>
-            {/* A link found in the reason is already shown there. */}
+            {}
             {typeof item.url === "string" && <div className="font-mono text-[11.5px] break-all text-faint">{link.href}</div>}
           </div>
         )}
@@ -349,12 +334,10 @@ function SecretRequestCard({ entry, threadId }: SecretProps) {
   );
 }
 
-// ---------- subagent ----------
 export const SubagentCard = memo(function SubagentCard({ entry, bot, threadId }: { entry: Extract<Entry, { kind: "subagent" }>; bot: Bot; threadId: string }) {
   return <div className="subagent-card fade-up w-full max-w-[560px]"><SubagentRow bot={bot} parentThreadId={threadId} item={entry.item} /></div>;
 }, (previous, next) => previous.entry.item === next.entry.item && previous.threadId === next.threadId && sameTaskBot(previous.bot, next.bot));
 
-// ---------- file ----------
 export function FileCard({ entry, bot, onOpen }: { entry: Extract<Entry, { kind: "file" }>; bot: Bot; onOpen: (path: string) => void }) {
   const name = entry.path.split("/").pop() ?? entry.path;
   return (
@@ -370,7 +353,6 @@ export function FileCard({ entry, bot, onOpen }: { entry: Extract<Entry, { kind:
   );
 }
 
-// ---------- tool screenshot ----------
 export function ToolImage({ entry, threadId, botName }: { entry: Extract<Entry, { kind: "image" }>; threadId: string; botName: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -381,7 +363,6 @@ export function ToolImage({ entry, threadId, botName }: { entry: Extract<Entry, 
     ).then(setUrl).catch(() => setUrl(null));
   }, [threadId, entry.item.id, entry.index]);
   if (!url) return null;
-  // Signed on every open: the URL behind the thumbnail may have expired, or be this device's copy.
   const openOriginal = () => {
     const tab = window.open("", "_blank");
     assetUrl({ _tag: "tool-output-image", threadId, itemId: entry.item.id, index: entry.index })
@@ -391,7 +372,7 @@ export function ToolImage({ entry, threadId, botName }: { entry: Extract<Entry, 
   return (
     <CardShell className="max-w-[420px]">
       <CardHeader icon={<Monitor size={14} />} title="Computer" status="Done" />
-      {/* The picture may be this device's copy; the original opens from a URL signed now. */}
+      {}
       <button type="button" aria-label={`Open ${botName}'s screen`} className="block w-full cursor-pointer overflow-hidden rounded-[13px] bg-card-inner p-0" onClick={openOriginal} onAuxClick={(event) => { if (event.button === 1) openOriginal(); }}>
         <img src={url} alt={`${botName}'s screen`} className="w-full" />
       </button>
@@ -409,9 +390,6 @@ export function useBotsByThread() {
   return useMemo(() => new Map([...Object.values(historical), ...Object.values(bots)].flatMap((b) => b.mainThreadId ? [[b.mainThreadId, b]] : [])), [bots, historical]);
 }
 
-// ---------- page (html_render) ----------
-// Chat shows a cropped, noninteractive preview. Opening the card creates the interactive Page.
-// Both views receive the app's theme, font, and chart palette inside the sandbox.
 
 const PAGE_THEME = (dark: boolean) => {
   const t = dark

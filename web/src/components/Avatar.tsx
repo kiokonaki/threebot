@@ -27,14 +27,12 @@ export function Avatar({
   star?: boolean;
   className?: string;
   picture?: string | null;
-  /** A look that isn't saved on a Bot yet, such as an import being previewed. */
   definition?: unknown;
   still?: boolean;
 }) {
   const object = useApp((s) => !picture && isObjectShape(shape) ? safeDefinition(definition) ?? objectDefinition(shape, Object.values(s.bots)) ?? objectDefinition(shape, Object.values(s.historicalBots)) : null);
   const svg = useRef<SVGSVGElement>(null);
   const player = useRef<AvatarPlayer | null>(null);
-  // An object nobody can resolve, such as one a Bot wrote badly, falls back to the ball.
   const engineShape = isObjectShape(shape) ? "ball" : shape;
   const props = { shape: engineShape, fill: botColor(color), size, state };
   const latest = useRef(props);
@@ -72,8 +70,6 @@ export function Avatar({
 export function GroupAvatar({ members, size = 32 }: { members: { slug?: string; shape: string; color: string; avatarImage?: string | null }[]; size?: number }) {
   const visible = members.slice(0, 3);
   const count = members.length - visible.length;
-  // Two members read best side by side; three form a triangle; a bigger room keeps the triangle
-  // and shows how many members are not drawn instead of pretending there are only three.
   const two = members.length === 2;
   const one = members.length === 1;
   const spot = two ? size * 0.62 : size * 0.56;

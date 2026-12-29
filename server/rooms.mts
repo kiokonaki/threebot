@@ -1,20 +1,14 @@
-// Rooms: a named conversation between the user and several Bots.
-// The record holds what T3 does not keep for a group: membership, settings and a bounded index of
-// the user's messages. Bot replies are never stored here; they live in each member's T3 thread.
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 export const MIN_MEMBERS = 2;
 export const MAX_MEMBERS = 8;
-/** The turn index keeps this many user messages per room; the newest win. */
 export const MAX_TURNS = 200;
 export const MAX_NAME = 60;
 export const MAX_DESCRIPTION = 200;
 export const MAX_GUIDANCE = 2_000;
-/** A room message is relayed to every addressed member; cap what one paste can cost. */
 export const MAX_MESSAGE = 20_000;
-/** Every addressed member gets its own copy of a file in T3, so a room allows fewer and smaller. */
 export const MAX_ATTACHMENTS = 10;
 export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 export const MAX_ATTACHMENTS_BYTES = 25 * 1024 * 1024;
@@ -30,9 +24,7 @@ export type MentionPolicy = (typeof MENTION_POLICIES)[number];
 export type RoomSettings = {
   mode: RoomMode;
   defaultResponder: DefaultResponder;
-  /** Member slug that answers when nobody is mentioned and the responder is `lead`. */
   lead: string;
-  /** `inherit` keeps each Bot's own model, or a T3 model selection applied to every member. */
   model: unknown;
   mentionPolicy: MentionPolicy;
   allowCrossMentions: boolean;
@@ -59,43 +51,30 @@ export const DEFAULT_SETTINGS: Omit<RoomSettings, "lead"> = {
 export type RoomMemberStatus = "pending" | "ready" | "unavailable";
 export type RoomMember = {
   slug: string;
-  /** The Bot's display name when the member was added; the roster wins while it exists. */
   name?: string;
-  /** Null until its room thread is launched. */
   threadId: string | null;
   status: RoomMemberStatus;
-  /** Resolved from the room settings (or the Bot's own) when the thread was created. */
   model: unknown;
   runtimeMode: string;
-  /** When the room last showed a reply from this member; the prompt shows lines after it. */
   lastTurnAt: string | null;
-  /** Start over: the next dispatch to this member opens a new provider session, then the flag clears. */
   fresh?: boolean;
   addedAt: string;
 };
 
-/** A member that left the room. Its thread is kept so the room's history stays readable. */
 export type FormerMember = RoomMember & { removedAt: string };
 
-/** What the room keeps of a file the user sent: T3 holds the bytes, one copy per member thread. */
 export type RoomAttachment = { type: "image" | "file"; id: string; name: string; mimeType: string; sizeBytes: number };
 
 export type RoomTurnStatus = "queued" | "running" | "done" | "stopped" | "interrupted" | "failed";
 export type RoomRun = {
   slug: string;
   runId: string | null;
-  /** The wake-up run that produced the published answer. */
   replyRunId?: string;
-  /** The exact assistant item published, even if a device has only seen earlier rows. */
   replyItemId?: string;
   delegationTimedOut?: boolean;
-  /** The member passed `memberTimeoutMin`; its reply may still arrive, but it opens no wave. */
   late?: boolean;
-  /** How this member's part of the turn ended; absent while the turn runs. */
   status?: "replied" | "passed" | "no-reply" | "failed" | "timeout" | "stopped";
-  /** A short reason for `failed`, shown as a room line. */
   error?: string;
-  /** When the outcome was recorded. */
   at?: string;
 };
 export type RoomTurn = {
@@ -106,7 +85,6 @@ export type RoomTurn = {
   replyTo: string | null;
   status: RoomTurnStatus;
   runs: RoomRun[];
-  /** The files sent with this message; `id` is the pending upload until a member claims its copy. */
   attachments?: RoomAttachment[];
 };
 
@@ -120,12 +98,10 @@ export type Room = {
   createdAt: string;
   settings: RoomSettings;
   members: RoomMember[];
-  /** Members that were removed; their threads are read-only history, never addressed. */
   formerMembers: FormerMember[];
   turns: RoomTurn[];
 };
 
-/** What a route needs to validate a member list: the slug and the name the user will type. */
 export type BotIdentity = { slug: string; name: string };
 
 export class RoomsError extends Error {
@@ -148,7 +124,6 @@ const int = (value: unknown, min: number, max: number): number => {
   return parsed;
 };
 
-/** Room name: required, trimmed, one line. */
 export function normalizeName(value: unknown): string {
   const name = text(value).replace(/\s+/g, " ");
   if (!name) throw new RoomsError("a room needs a name");
@@ -162,10 +137,6 @@ export function normalizeText(value: unknown, max: number, field: string): strin
   return body;
 }
 
-/**
- * Merges a settings patch over the current settings (or the defaults) and validates the result.
- * `lead` must be one of the member slugs given here.
- */
 export function normalizeSettings(patch: unknown, members: string[], current?: RoomSettings): RoomSettings {
   const base: RoomSettings = current ?? { ...DEFAULT_SETTINGS, lead: members[0] ?? "" };
   const input = (patch && typeof patch === "object" ? patch : {}) as Record<string, unknown>;
@@ -188,17 +159,11 @@ export function normalizeSettings(patch: unknown, members: string[], current?: R
     turnDeadlineMin: input.turnDeadlineMin === undefined ? base.turnDeadlineMin : int(input.turnDeadlineMin, 1, 120),
     notifications: input.notifications === undefined ? base.notifications : input.notifications === true,
   };
-  // Removing the lead is a normal edit: the first remaining member takes over instead of
-  // failing the whole patch with a rule the caller cannot see.
   if (members.length > 0 && !members.includes(settings.lead)) settings.lead = members[0];
   if (members.length === 0) settings.lead = "";
   return settings;
 }
 
-/**
- * Members are Bots, 2 to 8 of them, and their names must be unique inside the room: an `@Name` in
- * the room has to resolve to exactly one member.
- */
 export function validateMembers(slugs: unknown, bots: BotIdentity[]): BotIdentity[] {
   if (!Array.isArray(slugs)) throw new RoomsError("members must be a list of Bot slugs");
   const unique = [...new Set(slugs.map((slug) => text(slug)).filter(Boolean))];
@@ -221,11 +186,6 @@ export function validateMembers(slugs: unknown, bots: BotIdentity[]): BotIdentit
   return resolved;
 }
 
-/**
- * Files on a room message. The shapes and limits are T3's own (attachment ids, 255-char names,
- * 100-char mime types, 10 MB per image); the room is stricter about the count and the total because
- * every addressed member claims its own copy.
- */
 export function validateAttachments(value: unknown): RoomAttachment[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new RoomsError("attachments must be a list");
@@ -249,7 +209,6 @@ export function validateAttachments(value: unknown): RoomAttachment[] {
   return attachments;
 }
 
-/** A member starts `pending`; the launcher fills in its thread and model. */
 export function pendingMember(slug: string, name: string, at: string): RoomMember {
   return { slug, name, threadId: null, status: "pending", model: null, runtimeMode: "inherit", lastTurnAt: null, addedAt: at };
 }
@@ -264,10 +223,6 @@ export type CreateRoomInput = {
   settings?: unknown;
 };
 
-/**
- * The rooms file: one writer, serialized, atomic (temp file + rename) and mode 0600.
- * Reads are cached in memory; every write replaces the cache.
- */
 export function createRooms({ file, now = () => new Date().toISOString(), newId = () => randomBytes(4).toString("hex") }: {
   file: string;
   now?: () => string;
@@ -305,7 +260,6 @@ export function createRooms({ file, now = () => new Date().toISOString(), newId 
     cache = next;
   }
 
-  /** Every mutation runs after the previous one finished, so two writes cannot interleave. */
   function serialize<T>(work: (state: RoomsFile) => Promise<T> | T): Promise<T> {
     const run = queue.then(async () => {
       const state = await load();
@@ -357,12 +311,10 @@ export function createRooms({ file, now = () => new Date().toISOString(), newId 
         return save(state).then(() => clone(room));
       });
     },
-    /** Applies a partial update; `members` replaces the member list (threads are kept). */
     async update(id: string, patch: Record<string, unknown>): Promise<Room> {
       return serialize(async (state) => {
         const current = state.rooms.find((candidate) => candidate.id === id);
         if (!current) throw new RoomsError("no such room", 404);
-        // Work on a copy: a patch that fails validation halfway must leave the cached room as it was.
         const room = clone(current);
         if (patch.name !== undefined) {
           const name = normalizeName(patch.name);
@@ -376,7 +328,6 @@ export function createRooms({ file, now = () => new Date().toISOString(), newId 
         if (patch.section !== undefined) room.section = typeof patch.section === "string" && patch.section.trim() ? patch.section.trim().slice(0, 60) : null;
         if (patch.pinned !== undefined) room.pinned = patch.pinned === true;
         if (Array.isArray(patch.members)) {
-          // The route passes validated `{slug, name}` pairs; a direct store caller may pass slugs.
           const identities: BotIdentity[] = [];
           const seen = new Set<string>();
           for (const item of patch.members) {
@@ -397,7 +348,6 @@ export function createRooms({ file, now = () => new Date().toISOString(), newId 
             }
             const former = formerBySlug.get(bot.slug);
             if (former) {
-              // Re-adding a removed member keeps its thread and history instead of launching a second one.
               const { removedAt: _removedAt, ...member } = former;
               next.push({ ...member, name: bot.name, status: member.threadId ? "ready" : "pending" });
               continue;
@@ -424,7 +374,6 @@ export function createRooms({ file, now = () => new Date().toISOString(), newId 
         await save(state);
       });
     },
-    /** Stores one member's resolved launch (thread id, mode, model) and status. */
     async setMember(id: string, slug: string, patch: Partial<RoomMember>): Promise<Room> {
       return serialize(async (state) => {
         const room = state.rooms.find((candidate) => candidate.id === id);
@@ -436,37 +385,31 @@ export function createRooms({ file, now = () => new Date().toISOString(), newId 
         return clone(room);
       });
     },
-    /** Appends a user message to the turn index, pruning the oldest. */
     async appendTurn(id: string, turn: RoomTurn): Promise<Room> {
       return serialize(async (state) => {
         const room = state.rooms.find((candidate) => candidate.id === id);
         if (!room) throw new RoomsError("no such room", 404);
-        // Stored as a copy: the caller keeps its own snapshot of the turn it just started.
         room.turns.push(JSON.parse(JSON.stringify(turn)) as RoomTurn);
         if (room.turns.length > MAX_TURNS) room.turns.splice(0, room.turns.length - MAX_TURNS);
         await save(state);
         return clone(room);
       });
     },
-    /** A fresh start: the room keeps its settings and members but forgets every message it showed. */
     async clearTurns(id: string): Promise<Room> {
       return serialize(async (state) => {
         const room = state.rooms.find((candidate) => candidate.id === id);
         if (!room) throw new RoomsError("no such room", 404);
         room.turns = [];
-        // Every member starts from zero: the next prompt carries the whole (new) index.
         for (const member of room.members) member.lastTurnAt = null;
         await save(state);
         return clone(room);
       });
     },
-    /** Record the dispatch run as it starts, then persist its outcome as soon as it settles. */
     async setTurnRun(id: string, turnId: string, part: RoomRun): Promise<void> {
       return serialize(async (state) => {
         const room = state.rooms.find((candidate) => candidate.id === id);
         const turn = room?.turns.find((candidate) => candidate.id === turnId);
         if (!turn) return;
-        // Roundtables can dispatch the same member more than once.
         const entry = turn.runs.find((candidate) => candidate.slug === part.slug && candidate.runId === part.runId);
         if (entry) Object.assign(entry, part);
         else turn.runs.push({ ...part });
@@ -484,7 +427,6 @@ export function createRooms({ file, now = () => new Date().toISOString(), newId 
         return clone(room);
       });
     },
-    /** Queued messages that never started when the room was stopped. */
     async stopQueued(id: string): Promise<Room | null> {
       return serialize(async (state) => {
         const room = state.rooms.find((candidate) => candidate.id === id);
@@ -499,7 +441,6 @@ export function createRooms({ file, now = () => new Date().toISOString(), newId 
         return changed ? clone(room) : null;
       });
     },
-    /** A turn that was running or queued when the gateway stopped is finished for good: it does not resume. */
     async interruptRunning(): Promise<string[]> {
       return serialize(async (state) => {
         const interrupted: string[] = [];

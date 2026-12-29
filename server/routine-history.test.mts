@@ -32,7 +32,6 @@ test('concurrent writes merge, bound retention per task and keep skipped/failed/
   const { history } = await fixture(t, { limit: 2 });
   await Promise.all(['completed','failed','cancelled'].map((status, n) => { const p = projection(status); p.runs[0].id += n; p.runs[0].startedAt = `2026-10-31T12:0${n}:01Z`; return history.consumeProjection(p, new Set([task.id])); }));
   const result = await history.get(task.id); assert.equal(result.incomplete, true); assert.deepEqual(result.rows.map(r=>r.status), ['cancelled','failed']);
-  // Never infer a skipped timer or agent completion from a counter alone.
   await history.consumeTasks([task]); await history.consumeTasks([{...task, runCount: 99}]); assert.equal((await history.get(task.id)).rows.length, 2);
   await history.remove(task.id); assert.equal((await history.get(task.id)).rows.length, 0);
 });
@@ -65,7 +64,6 @@ test('a T3 disconnect with projection reads still queued does not throw from the
       const done = tag === 'orchestration.subscribeShell' ? new Promise<void>((resolve) => { dropShell = resolve; }) : new Promise<void>(() => {});
       return { cancel() {}, done };
     },
-    // Two reads run at once; the third waits in the queue.
     call() { return new Promise((resolve) => { reads.push(() => resolve(projection())); }); },
   };
   const routes = createRoutineHistoryRoutes({ rpc: async () => client, file });
@@ -74,7 +72,7 @@ test('a T3 disconnect with projection reads still queued does not throw from the
   server.listen(0, '127.0.0.1'); await once(server, 'listening'); t.after(() => { server.closeAllConnections(); server.close(); });
   assert.equal((await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/routine-history?task=task-1`)).status, 200);
   while (reads.length < 2) await new Promise((resolve) => setTimeout(resolve, 5));
-  dropShell(); await new Promise((resolve) => setTimeout(resolve, 10)); // T3 goes away
-  reads.shift()!(); await new Promise((resolve) => setTimeout(resolve, 50)); // a read finishes after that
+  dropShell(); await new Promise((resolve) => setTimeout(resolve, 10));
+  reads.shift()!(); await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual(unhandled, []);
 });

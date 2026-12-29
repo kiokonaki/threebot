@@ -9,8 +9,6 @@ import { browserStreamUrl, closeBrowser, openBrowser, profileLabel, watchBrowser
 import { threadTarget } from "../lib/t3";
 import type { Bot } from "../lib/types";
 
-// The Bot's computer: T3's headless browser on the server, streamed as JPEG frames over
-// /api/preview-stream/ws. Watching is read-only; "Take control" forwards mouse and keys.
 
 export function useBrowser(threadId: string | null | undefined) {
   const [result, setResult] = useState<{ target: string; state: BrowserState } | null>(null);
@@ -25,7 +23,6 @@ export function useBrowser(threadId: string | null | undefined) {
   return { state, refresh: () => refresh.current?.() };
 }
 
-/** Compatibility entry point for the Details thumbnail. No timers or control claims. */
 export function useBotTabs(threadId: string | null | undefined) {
   const { state } = useBrowser(threadId);
   return state.kind === "loading" ? null : state.index?.tabs.filter(tab => tab.runtime === "server") ?? [];
@@ -42,7 +39,7 @@ type Click = { button: MouseButton; pointerType: string; time: number; x: number
 type Press = { id: number; touch: boolean; startX: number; startY: number; lastX: number; lastY: number; panning: boolean; point: Point; buttons: number; clicks: Record<MouseButton, number> };
 const MULTI_CLICK_MS = 500;
 const MULTI_CLICK_SLOP_PX = 4;
-const TEXT_LIMIT = 10_000; // ServerBrowser dispatchViewerInput limits each text message in UTF-16 units.
+const TEXT_LIMIT = 10_000;
 const CONTROL_KEYS = [{ key: "Enter", code: "Enter", keyCode: 13 }, { key: "Backspace", code: "Backspace", keyCode: 8 }, { key: "Tab", code: "Tab", keyCode: 9 }, { key: "Escape", code: "Escape", keyCode: 27 }] as const;
 
 export function ComputerScreen({ threadId, tabId, interactive, url = "", className, onControl }: { threadId: string; tabId: string; interactive: boolean; url?: string; className?: string; onControl?: (control: ComputerControl | null) => void }) {
@@ -131,7 +128,7 @@ export function ComputerScreen({ threadId, tabId, interactive, url = "", classNa
               socket.send(JSON.stringify({ type: "takeControl" }));
             }
           }
-        } catch { /* Ignore unknown stream metadata. */ }
+        } catch {  }
         return;
       }
       const el = img.current;
@@ -158,7 +155,7 @@ export function ComputerScreen({ threadId, tabId, interactive, url = "", classNa
     return () => {
       releasePress(true); releaseKeys(); lastClick.current = null;
       if (interactive && ownership.current?.controller === "you" && socket.readyState === WebSocket.OPEN) {
-        try { socket.send(JSON.stringify({ type: "releaseControl" })); } catch { /* Disconnect also releases viewer ownership on T3. */ }
+        try { socket.send(JSON.stringify({ type: "releaseControl" })); } catch {  }
       }
       stopped = true; ownership.current = null;
       socket.close();
@@ -167,8 +164,6 @@ export function ComputerScreen({ threadId, tabId, interactive, url = "", classNa
     };
   }, [threadId, tabId, interactive, attempt]);
 
-  // The image element fills the viewer; object-contain centers the actual JPEG inside it.
-  // JPEG dimensions may differ from the page's CSS viewport, so use each independently.
   const point = (clientX: number, clientY: number): Point | null => {
     const el = img.current;
     if (!el || !el.naturalWidth || !el.naturalHeight) return null;
@@ -303,7 +298,6 @@ export function ComputerScreen({ threadId, tabId, interactive, url = "", classNa
   );
 }
 
-/** Shared thumbnail for Details; mounting it is always read-only. */
 export function ComputerThumbnail({ bot }: { bot: Bot }) {
   const { state } = useBrowser(bot.mainThreadId);
   const tab = state.kind === "loading" ? null : state.index?.tabs.findLast(tab => tab.runtime === "server");
@@ -312,13 +306,11 @@ export function ComputerThumbnail({ bot }: { bot: Bot }) {
   </button>;
 }
 
-/** The full-page computer view, backed by T3's browser. */
 export function ComputerOverlay({ slug }: { slug: string }) {
   const bot = useApp(s => s.bots[slug]);
   const selected = useApp(s => s.selected === slug ? s.selectedThreadId : null);
   const threadId = selected ?? bot?.mainThreadId;
   if (!bot || !threadId) return null;
-  // A changed conversation remounts all local ownership and panel state.
   return <ComputerView key={`${slug}:${threadId}`} bot={bot} threadId={threadId} />;
 }
 
@@ -347,7 +339,6 @@ function ComputerView({ bot, threadId }: { bot: Bot; threadId: string }) {
     buttons()[0]?.focus({ preventScroll: true });
     const trap = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
-      // While controlling the page, Tab on the streamed image belongs to it.
       if (control && document.activeElement?.tagName === "IMG") return;
       const list = buttons(), first = list[0], last = list.at(-1);
       if (!first || !last) return;

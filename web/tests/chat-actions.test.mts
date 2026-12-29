@@ -9,8 +9,6 @@ import { Window } from "happy-dom";
 import { buildOnce, domWindow, entryChunk, isModule } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// Real chat entries, React DOM, clipboard helper, signed-resource adapter and
-// resource viewer. Only clipboard, RPC, HTTP and browser download are boundaries.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel { constructor() { super(); channels.push(this); } };
 const window = domWindow(new Window({ url: "https://chat-actions.test/", width: 390, height: 844, settings: { navigation: { disableChildFrameNavigation: true }, enableImageFileLoading: false } }));
@@ -69,7 +67,6 @@ const contextMenu = async (element) => {
 beforeEach(() => {
   window.happyDOM.setWindowSize({ width: 390, height: 844 });
   mock.restoreAll();
-  // Nothing an earlier test kept may answer for this one: neither an object URL nor stored bytes.
   resetAssetCopies();
   resetCacheForTest();
   copied = []; calls = []; fetches = []; downloads = []; commands = [];
@@ -194,7 +191,6 @@ for (const kind of ["user", "bot"]) test(`${kind} photo attachment opens a fresh
 
 test("file attachments draw PDFs with pdf.js and report a file that isn't a PDF", async () => {
   await renderAttachments([file]); await click(button("Open report.pdf"));
-  // pdf.js draws the PDF; a framed PDF stays blank in WebKit.
   assert.equal(document.querySelector('[role="dialog"] iframe'), null);
   assert.deepEqual(fetches, ["/t3/assets/current-1"]);
   for (let tries = 0; tries < 50 && !document.querySelector('[role="alert"]'); tries++) await act(() => new Promise((resolve) => setTimeout(resolve, 20)));

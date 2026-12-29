@@ -5,7 +5,6 @@ import { recentColors } from "../lib/recentColors";
 import "./color-picker.css";
 
 type Hsv = { h: number; s: number; v: number };
-/** A pasted hex colour: the whole text ("3fa7d6", "#3FA"), or the first "#rgb"/"#rrggbb" in it ("color: #3fa7d6;"). */
 export function hexIn(text: string) {
   const match = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(text.trim()) ?? /#([0-9a-f]{6}|[0-9a-f]{3})(?![0-9a-z])/i.exec(text);
   return match ? normalizeHex(match[1]) : null;
@@ -14,7 +13,6 @@ export function hexIn(text: string) {
 type EyeDropperResult = { sRGBHex: string };
 type EyeDropperCtor = new () => { open: () => Promise<EyeDropperResult> };
 const eyeDropper = () => (typeof window !== "undefined" ? (window as unknown as { EyeDropper?: EyeDropperCtor }).EyeDropper : undefined);
-// Chrome answers with hex; other engines may answer with rgb().
 function pickedHex(value: string) {
   const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/i.exec(value);
   return rgb ? `#${rgb.slice(1, 4).map(n => Number(n).toString(16).padStart(2, "0")).join("")}` : normalizeHex(value);
@@ -23,7 +21,6 @@ function pickedHex(value: string) {
 const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n));
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 
-/** Drag inside an element: calls `move` with the pointer's position as 0..1 fractions of its box. */
 function useDrag(move: (x: number, y: number) => void) {
   const latest = useRef(move);
   latest.current = move;
@@ -50,20 +47,13 @@ function useDrag(move: (x: number, y: number) => void) {
   };
 }
 
-/**
- * An inline colour picker: a saturation/brightness area, a hue slider, a hex field, the browser's
- * eyedropper where there is one, and recently saved colours. Every change goes to `onChange` as
- * "#rrggbb" so the avatar previews live; saving is up to the editor's Done.
- */
-export function ColorPicker({ value, onChange, onClose, disabled = false, preview }: { value: string; onChange: (hex: string) => void; onClose?: () => void; disabled?: boolean; /** Shown beside the hex field, such as the avatar in this colour, so a phone sees it while the big one is scrolled away. */ preview?: ReactNode }) {
+export function ColorPicker({ value, onChange, onClose, disabled = false, preview }: { value: string; onChange: (hex: string) => void; onClose?: () => void; disabled?: boolean;  preview?: ReactNode }) {
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(value));
   const [text, setText] = useState(value);
   const [editing, setEditing] = useState(false);
   const [recent] = useState(recentColors);
   const hex = hsvToHex(hsv);
-  // What this picker last sent: the value coming back is an echo, not a colour set from outside.
   const sent = useRef<string | null>(null);
-  // Follow a colour set from outside (another swatch, Reset) without losing the hue of a gray.
   useEffect(() => {
     const incoming = normalizeHex(value);
     if (!incoming || incoming === sent.current || incoming === hex) return;
@@ -72,7 +62,6 @@ export function ColorPicker({ value, onChange, onClose, disabled = false, previe
   }, [value]);
   useEffect(() => { if (!editing) setText(hex); }, [hex, editing]);
 
-  // Dragging can fire faster than the avatars redraw: send at most one change per frame.
   const pending = useRef<string | null>(null);
   const frame = useRef(0);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
@@ -81,7 +70,6 @@ export function ColorPicker({ value, onChange, onClose, disabled = false, previe
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => { frame.current = 0; if (pending.current) { sent.current = pending.current; onChange(pending.current); } });
   };
-  // Updates go through the latest state, so several key presses within one frame all count.
   const set = (update: (prev: Hsv) => Hsv) => { if (!disabled) setHsv(prev => { const next = update(prev); emit(hsvToHex(next)); return next; }); };
   const setHex = (next: string | null) => {
     if (!next || disabled) return;
@@ -109,13 +97,12 @@ export function ColorPicker({ value, onChange, onClose, disabled = false, previe
     e.preventDefault(); set(prev => ({ ...prev, h: clamp(move(prev.h), 0, 359) }));
   };
   const typed = normalizeHex(text);
-  // Escape blurs the field to cancel: that blur must not commit what was typed.
   const cancelled = useRef(false);
   const dropper = eyeDropper();
   const pick = async () => {
     if (!dropper) return;
     try { const result = await new dropper().open(); setHex(pickedHex(result.sRGBHex)); }
-    catch { /* dismissed with Escape */ }
+    catch {  }
   };
 
   return <div className="color-picker" role="group" aria-label="Custom colour" onKeyDown={e => { if (e.key === "Escape" && onClose && !editing) { e.stopPropagation(); onClose(); } }}

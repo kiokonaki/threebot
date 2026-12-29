@@ -1,10 +1,6 @@
-// Minimal T3 Code client (orchestration protocol 2; checked against v0.1.5 through 0.1.8).
-// Transport: Effect RPC over WebSocket, JSON serialization, one message per frame.
-// Uses Node's built-in WebSocket (Node >= 22) and fetch; no dependencies.
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
-// RPC results and stream items are T3 Code's own JSON payloads; this client does not model their schema.
 type RpcValue = any;
 type Pending = { resolve: (value: RpcValue) => void; reject: (error: unknown) => void; onChunk?: (item: RpcValue) => void };
 
@@ -27,7 +23,7 @@ export class T3Client {
     this.token = token;
     this.clientLabel = clientLabel;
     this.nextId = 1;
-    this.pending = new Map(); // requestId -> { resolve, reject, onChunk }
+    this.pending = new Map();
   }
 
   async http(path: string, init: RequestInit = {}): Promise<RpcValue> {
@@ -43,11 +39,9 @@ export class T3Client {
   }
 
   async connect() {
-    // Browsers cannot set Authorization on a WebSocket, so T3 mints a short-lived ticket.
-    // (With the `ws` package you could instead send `Authorization: Bearer ...` on the upgrade.)
     const { ticket } = await this.http("/api/auth/websocket-ticket/rpc", { method: "POST" });
     const url = new URL(this.baseUrl.replace(/^http/, "ws") + "/ws");
-    url.searchParams.set("orchestrationProtocol", "2"); // required, else HTTP 426
+    url.searchParams.set("orchestrationProtocol", "2");
     url.searchParams.set("wsTicket", ticket);
     url.searchParams.set("clientSurface", "web");
     this.ws = new WebSocket(url);
@@ -79,7 +73,6 @@ export class T3Client {
       const p = this.pending.get(String(msg.requestId));
       if (!p) continue;
       if (msg._tag === "Chunk") {
-        // Server waits for an Ack before sending the next chunk of a stream.
         this.#send({ _tag: "Ack", requestId: String(msg.requestId) });
         for (const v of msg.values) p.onChunk?.(v);
       } else if (msg._tag === "Exit") {
@@ -91,7 +84,6 @@ export class T3Client {
     }
   }
 
-  /** Unary RPC. */
   call(tag: string, payload: object = {}): Promise<RpcValue> {
     const id = String(this.nextId++);
     return new Promise<RpcValue>((resolve, reject) => {
@@ -100,20 +92,17 @@ export class T3Client {
     });
   }
 
-  /** Streaming RPC. Returns { done: Promise, cancel() }. */
   stream(tag: string, payload: unknown, onItem: (item: RpcValue) => void): { done: Promise<unknown>; cancel: () => void } {
     const id = String(this.nextId++);
     let cancelled = false;
-    // A cancelled stream resolves with no value.
     const done = new Promise<RpcValue>((resolve: (value?: RpcValue) => void, reject) => {
       this.pending.set(id, {
         resolve,
-        // A cancelled stream ends with an Exit whose cause is [{_tag:"Interrupt"}...]; treat as normal end.
         reject: (err: unknown) => (cancelled ? resolve() : reject(err)),
         onChunk: onItem,
       });
     });
-    done.catch(() => {}); // callers that care should await `done`
+    done.catch(() => {});
     this.#send({ _tag: "Request", id, tag, payload, headers: [] });
     return {
       done,
@@ -126,10 +115,8 @@ export class T3Client {
   }
 }
 
-// The cause is T3's encoded Effect Cause, so its shape is checked field by field below.
 function describeCause(cause: RpcValue): string {
   if (!cause) return "unknown failure";
-  // Effect v4 encodes a Cause as an array of reasons: [{_tag:"Fail",error}|{_tag:"Die",defect}|{_tag:"Interrupt"}]
   if (Array.isArray(cause)) return cause.map(describeCause).join("; ");
   if (cause._tag === "Interrupt") return "interrupted";
   if (cause._tag === "Fail") return JSON.stringify(cause.error);

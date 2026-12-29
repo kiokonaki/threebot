@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createT3Mcp } from "./t3-mcp.mts";
 
-/** A stand-in for T3's MCP sign-in and tool server, recording what each request carried. */
 function fakeT3({ expireFirst = false } = {}) {
   const calls: { route: string; auth: string | null; body: any }[] = [];
   let issued = 0;
@@ -33,7 +32,6 @@ function fakeT3({ expireFirst = false } = {}) {
       if (body.method === "initialize") return Response.json({ jsonrpc: "2.0", id: body.id, result: {} }, { headers: { "mcp-session-id": "session-1" } });
       if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
       if (body.params.name === "t3_thread_read" && body.params.arguments.threadId === "missing") return Response.json({ jsonrpc: "2.0", id: body.id, result: { isError: true, content: [{ type: "text", text: JSON.stringify({ message: "Thread not found." }) }] } });
-      // T3 may answer a call as one server-sent event.
       return new Response(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: JSON.stringify({ echoed: body.params }) }] } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
     }
     return new Response("not found", { status: 404 });
@@ -49,13 +47,11 @@ test("the gateway approves its own MCP client once, keeps it private and calls t
     const mcp = createT3Mcp({ baseUrl: "http://t3.test", token: "gateway", file, fetcher: t3.fetcher });
     const result = await mcp.call("t3_thread_list", { environmentId: "peer", limit: 1 });
     assert.deepEqual(result.echoed, { name: "t3_thread_list", arguments: { environmentId: "peer", limit: 1 } });
-    // The gateway's own bearer only goes to the approval steps, never to registration, the code swap or /mcp.
     for (const call of t3.calls) assert.equal(call.auth === "Bearer gateway", ["/oauth/mcp/approval", "/oauth/mcp/decision"].includes(call.route), call.route);
     assert.ok(t3.calls.filter((call) => call.route === "/mcp").every((call) => call.auth === "Bearer mcp-1"));
     assert.equal(t3.calls.find((call) => call.route === "/oauth/mcp/decision")!.body.decision.access, "auto");
     if (process.platform !== "win32") assert.equal((await stat(file)).mode & 0o777, 0o600);
     assert.equal(JSON.parse(await readFile(file, "utf8")).accessToken, "mcp-1");
-    // A second client reuses the stored credential instead of signing in again.
     const again = createT3Mcp({ baseUrl: "http://t3.test", token: "gateway", file, fetcher: t3.fetcher });
     await again.call("t3_thread_list", {});
     assert.equal(t3.calls.filter((call) => call.route === "/oauth/mcp/register").length, 1);

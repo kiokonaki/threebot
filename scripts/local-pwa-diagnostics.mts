@@ -1,4 +1,3 @@
-// Served only by the loopback development launchers, before auth/API proxies.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 export const LOCAL_PWA_DIAGNOSTICS_PATH = '/api/__local_pwa_diagnostics';
@@ -96,7 +95,6 @@ export const LOCAL_PWA_DIAGNOSTICS_HTML = `<!doctype html>
 </script></html>`;
 
 export function localPwaDiagnosticsPlugin() {
-  // The part of a Vite dev or preview server this uses (Vite's types aren't available to scripts/).
   const install = (server: { middlewares: { use(handler: (request: IncomingMessage, response: ServerResponse, next: () => void) => void): unknown } }) => { server.middlewares.use((request, response, next) => {
     if (request.url?.split('?')[0] !== LOCAL_PWA_DIAGNOSTICS_PATH) return next();
     response.setHeader('Cache-Control', 'no-store');

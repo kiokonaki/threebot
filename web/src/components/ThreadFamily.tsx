@@ -11,7 +11,6 @@ import type { Bot, TurnItem } from "../lib/types";
 import { useWorkCommand } from "../lib/runtimeApi";
 import { WorkFeedback } from "./QueuedWork";
 
-// Claude's placeholder when a subagent's report went to the parent as a message. Not a result.
 const HANDBACK_NOTE = /^This agent's report was delivered to you as a message\b/;
 
 export const SubagentRow = memo(function SubagentRow({ bot, parentThreadId, item }: { bot: Bot; parentThreadId: string; item: TurnItem }) {
@@ -55,7 +54,6 @@ function ThreadRow({ bot, target, shape, color, avatarImage, title, status, curr
     {target && <ChevronRight size={14} className="shrink-0 text-muted" />}
   </>;
   const className = clsx("flex min-h-10 w-full min-w-0 items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left", current ? "bg-active" : target ? "hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent" : "");
-  // Threads on machines the gateway reaches (Settings → Machines) open inside the app; others hand off to T3.
   const inApp = target?.kind === "local" || (!!machine && machine.route !== "none");
   const key = target ? target.kind === "remote" ? threadKey({ environmentId: target.environmentId, threadId: target.threadId }) : target.threadId : null;
   const href = target?.kind === "local" ? `?bot=${encodeURIComponent(botReferenceKey(bot))}&thread=${encodeURIComponent(target.threadId)}`

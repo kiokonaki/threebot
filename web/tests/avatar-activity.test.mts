@@ -53,7 +53,6 @@ test("the newest live item wins, and gaps between items read as thinking", () =>
   assert.equal(busy(done), "thinking");
   assert.equal(deriveActivity({ shell: running, status: "working", data: { runs: run, items: {} } }, NOW).state, "receiving");
   assert.equal(deriveActivity({ shell: running, status: "working", data: { runs: run, items: { [done.id]: done }, subagents: { s: { id: "s", status: "running" } } } }, NOW).state, "orbit");
-  // Items from an older run don't count.
   assert.equal(busy(item("web_search", { runId: "old" })), "receiving");
 });
 
@@ -70,7 +69,6 @@ test("without the thread's items, the shell still tells starting, working, waiti
   assert.equal(deriveActivity({ shell: running, status: "waiting", quietWaiting: true }, NOW).state, "idle");
   assert.equal(deriveActivity({ shell: shell({ status: "failed" }), status: "failed" }, NOW).state, "failed");
   assert.equal(deriveActivity({ status: "new" }, NOW).state, "idle");
-  // A resolved child status beats a shell that still says running.
   assert.equal(deriveActivity({ shell: running, status: "failed" }, NOW).state, "failed");
   assert.equal(deriveActivity({ shell: running, status: "completed" }, NOW).state, "idle");
   assert.equal(deriveActivity({ shell: running }, NOW).state, "working");
@@ -95,7 +93,6 @@ test("a finished turn cheers, then rests, then dozes off", () => {
   assert.deepEqual(deriveActivity({ shell: justDone, status: "idle" }, after), { state: "idle", until: last + DROWSY_AFTER_MS });
   assert.equal(deriveActivity({ shell: justDone, status: "idle" }, last + DROWSY_AFTER_MS).state, "drowsy");
   assert.equal(deriveActivity({ shell: justDone, status: "done" }, last + SLEEP_AFTER_MS).state, "sleeping");
-  // Something unread keeps it awake.
   assert.equal(deriveActivity({ shell: justDone, status: "unread" }, last + SLEEP_AFTER_MS).state, "idle");
 });
 
@@ -125,7 +122,6 @@ test("a sleeping Bot wakes up before it starts work", () => {
   assert.equal(hold.shown, "waking");
   assert.equal(holdStep(hold, "thinking", NOW + HOLD_MS + WAKE_MS - 1).shown, "waking");
   assert.equal(holdStep(hold, "thinking", NOW + HOLD_MS + WAKE_MS).shown, "thinking");
-  // Waking only happens on the way to work.
   assert.equal(holdStep(holdStep(null, "sleeping", NOW), "idle", NOW + HOLD_MS).shown, "idle");
 });
 
@@ -137,7 +133,6 @@ test("every state it can pick exists in the engine, and objects get a close mood
   assert.equal(objectMood("waiting"), "thinking");
   assert.equal(objectMood("celebrate"), "happy");
   assert.equal(objectMood("sleeping"), "idle");
-  // Normal work never picks the ring-shaped states.
   assert.ok(!picked.some((state) => ["loading", "progress", "radar"].includes(state)));
 });
 

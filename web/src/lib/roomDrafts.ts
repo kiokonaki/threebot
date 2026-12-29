@@ -1,5 +1,3 @@
-// A room draft belongs to the room, not to the mounted component: leaving the view or reloading
-// the PWA must not throw away what the user was writing or the files they had chosen.
 const key = (id: string) => `threebot.room.draft.${id}`;
 
 type DraftAttachment = { type: "image" | "file"; id: string; name: string; mimeType: string; sizeBytes: number };
@@ -28,12 +26,10 @@ export function readRoomDraft(id: string): RoomDraft {
       return {
         text: value.text,
         attachments: readAttachments(value.attachments),
-        // A file that was still uploading when the view went away cannot be resumed: it is kept
-        // here only so the composer can tell the user to attach it again.
         uploading: "uploading" in value ? readAttachments((value as { uploading?: unknown }).uploading) : [],
       };
     }
-  } catch { /* An older draft was saved as plain text. */ }
+  } catch {  }
   return { text: raw, attachments: [], uploading: [] };
 }
 
@@ -42,7 +38,7 @@ export function writeRoomDraft(id: string, draft: RoomDraft): void {
     const uploading = draft.uploading ?? [];
     if (!draft.text && draft.attachments.length === 0 && uploading.length === 0) localStorage.removeItem(key(id));
     else localStorage.setItem(key(id), JSON.stringify({ text: draft.text, attachments: draft.attachments, ...(uploading.length ? { uploading } : {}) }));
-  } catch { /* Private mode or a full quota: the draft is a convenience, not state. */ }
+  } catch {  }
 }
 
 export function clearRoomDraft(id: string): void {

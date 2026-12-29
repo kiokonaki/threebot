@@ -6,7 +6,6 @@ import { Pill, Spinner } from "./ui";
 import { useApp } from "../store";
 import { botColor } from "../lib/character";
 
-/** The most-used limit across providers, for the Settings row. */
 export function useUsagePeak() {
   const [peak, setPeak] = useState<number | null>(null);
   useEffect(() => watchProviderData((value) => { try { setPeak(peakUsage(parseProviderUsage(value))); } catch { setPeak(null); } }, () => setPeak(null)), []);
@@ -17,7 +16,6 @@ const dayFmt = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", t
 const fmtDay = (day: string) => dayFmt.format(new Date(`${day}T00:00:00Z`));
 const sourceNames = { you: "You", routine: "Routines", bot: "Other Bots" };
 const seriesColor = (series: UsageSeries, index: number) => series.color ?? (series.key === "other" ? "var(--fg-faint)" : `var(--usage-s${(index % 4) + 1})`);
-/** By Bot, each series wears its Bot's own colour; a colour already taken falls back to the palette so two Bots never look alike. */
 function withBotColors(series: UsageSeries[], bots: Record<string, { color?: string }>): UsageSeries[] {
   const taken = new Set<string>();
   return series.map((s) => {
@@ -50,7 +48,6 @@ function LimitCard({ card }: { card: UsageLimitCard }) {
   </section>;
 }
 
-/** What the cards can't show: providers without limits, reset credits, where to manage usage, and how fresh the limits are. */
 function LimitNotes({ providers }: { providers: ProviderUsage[] }) {
   const notes = providers.filter((p) => !p.windows.length || p.resetCredits !== null || p.externalUrl);
   const checked = providers.map((p) => p.checkedAt).filter((at): at is string => !!at && Number.isFinite(Date.parse(at))).sort()[0];
@@ -66,7 +63,6 @@ function LimitNotes({ providers }: { providers: ProviderUsage[] }) {
   </div>;
 }
 
-/** T3's totals for every transcript on the computer, per account, so Bot use can be read against all use. */
 function AccountTotals({ accounts, botTokens }: { accounts: UsageAccounts; botTokens: number }) {
   const tokens = (a: UsageAccount) => a.input + a.cached + a.cacheWrite + a.output;
   const rows = [...accounts.accounts].sort((a, b) => tokens(b) - tokens(a));
@@ -102,7 +98,6 @@ function UsageChart({ series, days }: { series: UsageSeries[]; days: string[] })
   const max = Math.max(step, Math.ceil(peak / step) * step);
   const x = (i: number) => L + ((W - L - R) * (i + 0.5)) / days.length;
   const y = (v: number) => H - B - (v / max) * (H - B - T);
-  // A day label is about 50px wide: label every day when they fit, else every few (Nov 11, Nov 16, …).
   const every = Math.max(1, Math.ceil((days.length * 54) / Math.max(1, W - L - R)));
   return <div className="usage-chart" ref={box} onMouseLeave={() => setHover(null)}>
     <svg role="img" aria-label="Tokens per day" viewBox={`0 0 ${W} ${H}`}>
@@ -117,7 +112,7 @@ function UsageChart({ series, days }: { series: UsageSeries[]; days: string[] })
       </g>)}
       {days.map((day, i) => <rect key={day} data-day={day} x={L + ((W - L - R) * i) / days.length} y={0} width={(W - L - R) / days.length} height={H - B} fill="transparent" onMouseEnter={() => setHover(i)} />)}
     </svg>
-    {/* Centred on its day; in the first and last third it sits against that side of the chart so a phone doesn't clip it. */}
+    {}
     {hover !== null && <div className="usage-tip" style={hover < days.length / 3 ? { left: 0, top: 4, transform: "none" } : hover >= (days.length * 2) / 3 ? { right: 0, top: 4, transform: "none" } : { left: `${((hover + 0.5) / days.length) * 100}%`, top: 4 }}>
       <b>{fmtDay(days[hover])}</b>
       {series.map((s, k) => <div className="usage-tiprow" key={s.key}>
@@ -173,7 +168,7 @@ export function UsagePanel() {
         : !usage ? <Spinner />
         : <>
           <div className="usage-top">
-            {/* The switches stay when a period is empty, so 30 days is one tap away from an empty week. */}
+            {}
             {!usage.rows.length ? <p className="usage-empty">No Bot turns in this period yet.</p> : <div>
               <div className="usage-big">{formatTokens(allIn + allOut)} tokens</div>
               <div className="usage-sub">{formatTokens(allIn)} in · {formatTokens(allOut)} out · {allTokens ? Math.round((allCached / allTokens) * 100) : 0}% from cache · {fmtDay(usage.since)} – {fmtDay(usage.until)}</div>

@@ -16,7 +16,6 @@ MAC_DIR="$ROOT_DIR/macos"
 APP_BUNDLE="$MAC_DIR/dist/Threebot.app"
 APP_CONTENTS="$APP_BUNDLE/Contents"
 
-# Build-only does not stop or launch any process.
 if [ "$MODE" != "--build-only" ]; then
   pkill -x ThreebotMac >/dev/null 2>&1 || true
 fi

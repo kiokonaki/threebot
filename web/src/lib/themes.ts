@@ -2,7 +2,6 @@ import type { Settings } from "./types";
 
 export type Palette = Settings["palette"];
 
-/** Colour themes. The first five come from T3 Code's palettes (MIT), the rest are ours. */
 export const PALETTES: { id: Palette; label: string; dark: [bg: string, accent: string]; light?: [bg: string, accent: string] }[] = [
   { id: "amoled", label: "AMOLED", dark: ["#000000", "#f5f5f7"] },
   { id: "midnight", label: "Midnight", dark: ["#121020", "#8c8ef2"], light: ["#f9f8fd", "#5b55e0"] },
@@ -20,7 +19,6 @@ export function paletteLabel(id: string | undefined) {
   return PALETTES.find((palette) => palette.id === id)?.label ?? PALETTES[0].label;
 }
 
-/** Whether the document should use dark tokens for this mode and OS preference. */
 export function isDarkMode(theme: Settings["theme"], systemDark: boolean) {
   return theme === "dark" || (theme === "system" && systemDark);
 }

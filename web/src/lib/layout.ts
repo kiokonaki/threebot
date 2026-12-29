@@ -1,4 +1,3 @@
-// Keep the responsive media conditions in index/mobile-chat/mobile-settings.css in sync.
 export const MOBILE_LAYOUT_QUERY = "(max-width: 760px), (pointer: coarse) and (max-width: 1024px)";
 
 export const COLUMN_LIMITS = {

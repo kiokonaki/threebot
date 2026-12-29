@@ -71,11 +71,9 @@ export function Sidebar({ wide = false }: { wide?: boolean }) {
     const unassigned = rest.filter((b) => !b.section || !order.includes(b.section));
     if (unassigned.length) groups.push({ name: groups.length ? "Unassigned" : "", bots: unassigned });
     return { pinned, groups, hidden: all.filter(off) };
-    // threads and previews affect ordering
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bots, threads, previews, settings?.sections, projects]);
 
-  // The native roster offers a way back to a waiting chat that has scrolled out of view.
   const measureAttention = () => {
     const scroller = list.current;
     if (!wide || !scroller) return setAttention(null);
@@ -101,7 +99,6 @@ export function Sidebar({ wide = false }: { wide?: boolean }) {
       void saveSettings({ sections: next }).catch(error => toast(error.message));
     };
     setMenu({ x: event.clientX, y: event.clientY, items: [
-      // The audit did not establish the Android Rename form or desktop save behavior.
       { label: "Rename", icon: <Pencil size={14} />, disabled: true },
       { label: wide ? "Move Up" : "Move up", icon: <ArrowUp size={14} />, disabled: index <= 0, onSelect: () => move(-1) },
       { label: wide ? "Move Down" : "Move down", icon: <ArrowDown size={14} />, disabled: index < 0 || index === sections.length - 1, onSelect: () => move(1) },
@@ -112,7 +109,6 @@ export function Sidebar({ wide = false }: { wide?: boolean }) {
     if (!deletingSection || sectionBusy) return;
     setSectionBusy(true);
     try {
-      // A section is organization only. Deleting it never deletes its Bots.
       for (const bot of Object.values(bots).filter(bot => bot.section === deletingSection)) await updateBot(bot.slug, { section: null });
       await saveSettings({ sections: (settings?.sections ?? []).filter(name => name !== deletingSection) });
       setDeletingSection(null);
@@ -120,7 +116,6 @@ export function Sidebar({ wide = false }: { wide?: boolean }) {
     finally { setSectionBusy(false); }
   };
 
-  /** One button for both: the choice between a Bot and a Room happens here, not in two pluses. */
   const openCreate = (event: { currentTarget: HTMLButtonElement }) => {
     const rect = event.currentTarget.getBoundingClientRect();
     setMenu({ x: rect.left, y: rect.bottom + 6, items: [
@@ -318,9 +313,7 @@ export function Sidebar({ wide = false }: { wide?: boolean }) {
   );
 }
 
-/** The way to the Projects page, with the count of open to-dos once the board has loaded. */
 function ProjectsRow({ large, current }: { large: boolean; current: boolean }) {
-  // Following the board here keeps the count live while the app is open.
   useEffect(() => followBoard(), []);
   const open = useBoard((s) => (s.status === "ready" ? Object.values(s.items).filter(isOpenTask).length : null));
   return (
@@ -404,10 +397,6 @@ function AccountRow({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/**
- * T3 Code's footer update button: shown once Settings → Updates could install a newer release. It opens
- * a popover with what's new in it and an Update button.
- */
 function UpdateButton({ large = false, className }: { large?: boolean; className?: string }) {
   const update = useUpdateNotice();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -445,7 +434,6 @@ function lifecycleItems(thread: ThreadShell | undefined): MenuItem[] {
   ];
 }
 
-/** Mounted only while open, so usage is read when asked for rather than for the whole session. */
 function AccountMenu({ x, y, onClose }: { x: number; y: number; onClose: () => void }) {
   const usagePeak = useUsagePeak();
   return (
@@ -463,7 +451,6 @@ function AccountMenu({ x, y, onClose }: { x: number; y: number; onClose: () => v
           icon: <LogOut size={14} />,
           onSelect: async () => {
             const target = await signOutTarget();
-            // What this device kept is readable without a password: forget it before the session goes.
             await forgetDeviceCopy();
             await api.logout();
             location.href = target;

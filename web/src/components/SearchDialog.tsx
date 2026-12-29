@@ -56,7 +56,6 @@ export function SearchDialog() {
       if (filter === "All" || filter === "Files") jobs.push((async () => {
         const found: Extract<Result, { kind: "file" }>[] = [];
         const workspaces = Object.values(bots); let next = 0;
-        // Bound concurrent searches; do not send one unbounded RPC burst per Bot.
         await Promise.all(Array.from({ length: Math.min(3, workspaces.length) }, async () => {
           while (current && next < workspaces.length) {
             const bot = workspaces[next++];

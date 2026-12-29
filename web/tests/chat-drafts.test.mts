@@ -9,8 +9,6 @@ import { Window } from "happy-dom";
 import { buildOnce, domWindow, entryChunk, isModule } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// Run the actual Composer, AttachmentPicker, React DOM and store. Only the RPC
-// and upload HTTP boundaries are replaced; no shared browser or server is used.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel {
   constructor() { super(); channels.push(this); }
@@ -21,8 +19,6 @@ for (const key of ["window", "document", "navigator", "HTMLElement", "Element", 
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.getComputedStyle = window.getComputedStyle.bind(window);
-// happy-dom does not implement comma-separated media queries; use its actual
-// width matcher for the app's mobile query in this phone-sized DOM.
 const matchMedia = window.matchMedia.bind(window);
 window.matchMedia = (query) => matchMedia(query === "(max-width: 760px), (pointer: coarse)" ? "(max-width: 760px)" : query);
 const src = fileURLToPath(new URL("../src/", import.meta.url));
@@ -79,7 +75,6 @@ const render = async (threadId = bot.mainThreadId, { keyed = false, working = fa
 const textarea = () => host.querySelector("textarea");
 const send = () => host.querySelector('[title="Send"]');
 const attachments = () => [...host.querySelectorAll(".chat-pending-attachment")];
-// The remove button is named after its file, so a screen reader can tell two pictures apart.
 const remove = (chip) => chip.querySelector('[aria-label^="Remove "]');
 const click = async (element) => { assert.ok(element, "control exists"); await runtime.act(async () => element.click()); };
 const type = async (value) => runtime.act(async () => {
@@ -101,7 +96,6 @@ test("mobile click-only activation recovers the idle read-only composer after re
   await render();
   assert.equal(textarea().disabled, false);
   assert.equal(textarea().readOnly, true);
-  // Accessibility activation can deliver click without a preceding pointerdown.
   await click(textarea());
   assert.equal(textarea().readOnly, false);
   assert.equal(document.activeElement, textarea());

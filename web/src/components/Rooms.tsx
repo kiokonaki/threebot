@@ -10,7 +10,6 @@ import { copyText } from "../lib/t3";
 
 const COLLAPSED_KEY = "threebot.rooms.collapsed";
 
-/** A broken or absent value is not worth crashing the sidebar over. */
 function readCollapsed(): Record<string, boolean> {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "{}");
@@ -18,7 +17,6 @@ function readCollapsed(): Record<string, boolean> {
   } catch { return {}; }
 }
 
-/** The room row menu, shared by the normal sidebar and the compact one. */
 function useRoomMenu() {
   const settings = useApp((s) => s.settings);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -92,7 +90,6 @@ function useRoomMenu() {
   return { openRoomMenu, nodes };
 }
 
-/** The sidebar section: pinned rooms first, then the same sections the Bots use. */
 export function RoomsSection({ large = false }: { large?: boolean }) {
   const rooms = useApp((s) => s.rooms);
   const settings = useApp((s) => s.settings);
@@ -102,8 +99,6 @@ export function RoomsSection({ large = false }: { large?: boolean }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(readCollapsed);
   const { openRoomMenu, nodes: roomMenu } = useRoomMenu();
 
-  // Rooms that aren't open still get replies: refresh the list now and then so their unread dot
-  // and "answering" state don't wait for a reload.
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === "visible") void loadRooms().catch(() => {}); };
     refresh();
@@ -111,9 +106,8 @@ export function RoomsSection({ large = false }: { large?: boolean }) {
     document.addEventListener("visibilitychange", refresh);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, []);
-  // Folding is a view preference: it survives a reload like the sidebar width does.
   useEffect(() => {
-    try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed)); } catch { /* private mode */ }
+    try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed)); } catch {  }
   }, [collapsed]);
 
   const { pinned, groups, empty, total } = useMemo(() => {
@@ -213,7 +207,6 @@ function RoomRow({ room, selected, unread, large, onMenu }: { room: RoomSummary;
   );
 }
 
-/** The compact sidebar's room avatars, after the Bot avatars. */
 export function RoomsCompact() {
   const rooms = useApp((s) => s.rooms);
   const selectedRoom = useApp((s) => s.selectedRoom);
@@ -251,7 +244,6 @@ export function RoomsCompact() {
   );
 }
 
-/** Create or edit a room. Errors from the API stay in the dialog until the next attempt. */
 export function RoomDialog({ roomId }: { roomId?: string }) {
   const close = () => openDialog(null);
   const [room, setRoom] = useState<RoomView | null>(null);
@@ -283,7 +275,6 @@ function RoomForm({ initial, onClose }: { initial: RoomView | null; onClose: () 
   const bots = useApp((s) => s.bots);
   const providers = useApp((s) => s.providers);
   const editing = !!initial;
-  // Opening a soft keyboard over a full-screen sheet hides the form the user just opened.
   const touch = useMemo(() => window.matchMedia("(pointer: coarse)").matches, []);
 
   const [name, setName] = useState(initial?.name ?? "");
@@ -293,7 +284,6 @@ function RoomForm({ initial, onClose }: { initial: RoomView | null; onClose: () 
   const [sectionChoice, setSectionChoice] = useState(initial?.section ?? "");
   const [newSection, setNewSection] = useState("");
   const appSettings = useApp((s) => s.settings);
-  // A member whose Bot was deleted (or can't join) leaves the room when it is saved.
   const [members, setMembers] = useState<string[]>(initial?.members.map((member) => member.slug).filter((slug) => bots[slug] && !bots[slug].adopted) ?? []);
   const [settings, setSettings] = useState<RoomSettings>({ ...DEFAULT_ROOM_SETTINGS, ...(initial?.settings ?? {}), lead: initial?.settings?.lead ?? initial?.members[0]?.slug ?? "" });
   const [busy, setBusy] = useState(false);
@@ -337,10 +327,8 @@ function RoomForm({ initial, onClose }: { initial: RoomView | null; onClose: () 
       const body = { name: trimmed, description: description.trim(), guidance: guidance.trim(), members, settings: clean, pinned, section: section || null };
       if (!initial) {
         const created = await createRoom(body);
-        // A section typed here is new for the whole app: register it before the dialog goes away.
         if (section && !sectionOptions.includes(section)) await saveSettings({ sections: [...sectionOptions, section] }).catch(() => toast("Room created, but the section couldn't be saved"));
         toast("Room created");
-        // One update: close the dialog and open the room. Two updates popped back into the dialog.
         showRoom(created.id);
       } else {
         await saveRoom(initial.id, body);
@@ -369,15 +357,12 @@ function RoomForm({ initial, onClose }: { initial: RoomView | null; onClose: () 
     }
   };
 
-  // The name the "when you mention nobody" summary uses; it follows the members you tick.
   const leadName = candidates.find((candidate) => candidate.slug === settings.lead)?.name ?? "the lead";
-  // Sections come from the app settings (a Bot can create one from the sidebar) plus this room's.
   const sectionOptions = useMemo(() => {
     const names = [...(appSettings?.sections ?? [])];
     if (initial?.section && !names.includes(initial.section)) names.push(initial.section);
     return names;
   }, [appSettings?.sections, initial?.section]);
-  // Pinning a model needs a starting point: the first provider T3 reports, or inherit when none is ready.
   const firstModel = (): RoomSettings["model"] => {
     const provider = providers[0];
     const model = provider?.models[0];
@@ -586,7 +571,6 @@ function Select({ value, options, onChange, disabled, placeholder, label }: { va
   );
 }
 
-/** One of the two modes. A card, because a `<select>` hid what the difference actually is. */
 function ModeCard({ selected, disabled, title, tagline, body, onSelect }: { selected: boolean; disabled?: boolean; title: string; tagline: string; body: string; onSelect: () => void }) {
   return (
     <button
@@ -613,7 +597,6 @@ function ModeCard({ selected, disabled, title, tagline, body, onSelect }: { sele
   );
 }
 
-/** A small one-of-N pill, used for "when you mention nobody". */
 function Choice({ selected, disabled, onSelect, children }: { selected: boolean; disabled?: boolean; onSelect: () => void; children: React.ReactNode }) {
   return (
     <button
@@ -632,11 +615,6 @@ function Choice({ selected, disabled, onSelect, children }: { selected: boolean;
   );
 }
 
-/**
- * A small integer field that survives being emptied. `type="number"` on a phone refuses to clear the
- * last digit, so the field keeps a draft string while focused, selects the value on focus (one tap to
- * replace it) and clamps on blur; typing only commits a value already inside the range.
- */
 function NumberInput({ value, min, max, onChange, disabled, label }: { value: number; min: number; max: number; onChange: (value: number) => void; disabled?: boolean; label?: string }) {
   const [draft, setDraft] = useState(String(value));
   const [editing, setEditing] = useState(false);
@@ -653,7 +631,6 @@ function NumberInput({ value, min, max, onChange, disabled, label }: { value: nu
         setEditing(true);
         setDraft(String(value));
         const element = event.currentTarget;
-        // One tap should replace the number, not put the caret after it.
         requestAnimationFrame(() => element.select());
       }}
       onChange={(event) => {

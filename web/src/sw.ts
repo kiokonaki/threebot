@@ -1,9 +1,4 @@
-// The PWA service worker. plugins/pwaPrecache.ts compiles it to /sw.js and embeds the exact
-// build revisions in place of BOT_BUILD_PRECACHE, so it never installs a partial core shell. Lazy
-// chunks it names (diagrams, PDF, highlighting) are cached on first use, checked against the same hashes.
-// API, T3, login and Cloudflare traffic stay online.
 
-/** A file of this build: its bytes' SHA-256, or for index.html the asset URLs it must load. `optional` waits for first use. */
 type PrecacheEntry = { url: string; sha256: string; markers?: string[]; optional?: boolean };
 type Build = { revision: string; base: string; entries: PrecacheEntry[] };
 
@@ -15,7 +10,6 @@ if (!BUILD) throw new Error("Build the PWA before registering its service worker
 const SCOPE = new URL(BUILD.base, self.location.origin);
 const scopeKey = encodeURIComponent(SCOPE.pathname) + "-";
 const LEGACY_PREFIX = "bot-shell-" + scopeKey;
-// Previous releases delete everything under their own prefix during activation.
 const CACHE_PREFIX = "bot-shell2-" + scopeKey;
 const SHELL = CACHE_PREFIX + BUILD.revision;
 const SHELL_STATE = "bot-shell-state-" + scopeKey;
@@ -25,7 +19,6 @@ const CORE = BUILD.entries.filter((entry) => !entry.optional);
 const MATCH = { ignoreVary: true };
 const isShell = (key: string) => key.startsWith(CACHE_PREFIX) || key.startsWith(LEGACY_PREFIX);
 
-// One dropped connection must not cost a phone the whole update.
 async function retrying(entry: PrecacheEntry, attempts = 3): Promise<Response> {
   for (let attempt = 1; ; attempt++) {
     try { return await verifiedResponse(entry); }
@@ -36,7 +29,6 @@ async function retrying(entry: PrecacheEntry, attempts = 3): Promise<Response> {
   }
 }
 
-/** Whether these bytes are the ones this build names: the page by what it loads, everything else by hash. */
 async function matches(entry: PrecacheEntry, response: Response): Promise<boolean> {
   if (response.status !== 200) return false;
   if (entry.markers) {
@@ -59,20 +51,13 @@ async function verifiedResponse(entry: PrecacheEntry, cache: RequestCache = "rel
   return response;
 }
 
-/**
- * The previous revision's cache may already hold this file: it kept its name, and the name is the
- * content hash, so an unchanged chunk is copied instead of downloaded again. The copy is still
- * checked — a half-written or evicted cache must never put old bytes into a new shell. `ignoreVary`
- * because the gateway marks the bundle `Vary: Accept-Encoding` and this worker always stores the
- * encoding the browser picked.
- */
 async function reused(entry: PrecacheEntry, url: URL, previous: readonly Cache[]): Promise<Response | null> {
   for (const cache of previous) {
     const hit = await cache.match(url.href, MATCH);
     if (!hit) continue;
     try {
       if (await matches(entry, hit)) return hit;
-    } catch { /* an unreadable copy is a miss */ }
+    } catch {  }
   }
   return null;
 }
@@ -81,13 +66,9 @@ self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL);
     try {
-      // A file that kept its name kept its bytes, so an update costs what changed instead of the
-      // whole shell. The previous revision's cache is still readable: activate deletes it later.
       const previous = await Promise.all((await caches.keys())
         .filter((key) => key !== SHELL && isShell(key))
         .map((key) => caches.open(key)));
-      // Install the core shell immediately; optional modules (diagrams, pdf, highlight)
-      // download on demand at runtime and are cached then.
       let next = 0;
       const results = await Promise.allSettled(Array.from({ length: Math.min(6, CORE.length) }, async () => {
         while (next < CORE.length) {
@@ -103,7 +84,6 @@ self.addEventListener("install", (event) => {
       await caches.delete(SHELL);
       throw error;
     }
-    // An installed PWA can stay open indefinitely, so a verified update applies now.
     self.skipWaiting();
   })());
 });
@@ -113,8 +93,6 @@ self.addEventListener("activate", (event) => {
     const keys = await caches.keys();
     const previous = keys.filter((key) => key !== SHELL && key.startsWith(CACHE_PREFIX));
     const legacy = keys.filter((key) => key.startsWith(LEGACY_PREFIX));
-    // Reusing a shell on rollback keeps its original insertion order. Remember
-    // the last activated shell so a subsequent update retains the right one.
     const state = await caches.open(SHELL_STATE);
     const lastActive = await (await state.match(SCOPE.href))?.text();
     const predecessor = lastActive && previous.includes(lastActive) ? lastActive : previous.at(-1);
@@ -124,7 +102,6 @@ self.addEventListener("activate", (event) => {
     await Promise.all([...replaced, ...legacy.slice(0, -1), ...obsolete].map((key) => caches.delete(key)));
     await self.clients.claim();
     if (!predecessor && !legacy.length && !obsolete.length) return;
-    // Start the reload without waiting for it, since its fetch waits for activation.
     const windows = await self.clients.matchAll({ type: "window" });
     for (const client of windows) void client.navigate(client.url).catch(() => {});
   })());
@@ -137,55 +114,44 @@ self.addEventListener("fetch", (event) => {
   const route = url.pathname.slice(SCOPE.pathname.length);
   if (/^(api|t3|cdn-cgi|login|logout|auth|welcome)(\/|$)/i.test(route)) return;
   if (request.mode === "navigate") {
-    // An evicted page falls back to the original navigation, including any login redirect.
     event.respondWith(caches.open(SHELL).then(async (cache) => (await cache.match(INDEX, MATCH)) || fetch(request)));
     return;
   }
   const key = url.href;
   const entry = STATIC.get(key);
   if (!entry) return;
-  // An evicted or on-demand entry may be served from the network only if it belongs to this worker.
   event.respondWith(caches.open(SHELL).then(async (cache) => {
     const cached = await cache.match(key, MATCH);
     if (cached) return cached;
     const previous = await Promise.all((await caches.keys())
       .filter((k) => k !== SHELL && isShell(k))
       .map((k) => caches.open(k)));
-    // A chunk the page loaded before this worker controlled it may sit in the HTTP cache: offline,
-    // that copy (checked like any other) is the only one there is.
     const response = await reused(entry, url, previous)
       ?? await verifiedResponse(entry, "only-if-cached").catch(() => verifiedResponse(entry));
     try {
       await cache.put(key, response.clone());
-    } catch { /* Quota exceeded or cache write failure must not break the current view */ }
+    } catch {  }
     return response;
   }));
 });
 
-// A Bot's icon and badge, as the notification gets them: the full-size image from this cache, or
-// fetched (same origin, with the session cookie) and kept here, or the small copy the push carries.
-// Always a data: image, so Android never fetches at display time, where it may be offline or signed
-// out and would draw a letter instead. Kept apart from the shell caches, which updates replace.
 const ICONS = "bot-icons-" + scopeKey;
 async function imageData(url: unknown, embedded: unknown): Promise<string | undefined> {
   const fallback = typeof embedded === "string" && embedded.startsWith("data:image/") ? embedded : undefined;
   if (typeof url !== "string" || !url.startsWith("/")) return fallback;
   try {
     const key = new URL(url, SCOPE).href;
-    // The cache only helps: a storage failure must not cost an image the network can give.
     const cache = await caches.open(ICONS).catch(() => undefined);
     let response = await cache?.match(key).catch(() => undefined);
     if (!response) {
       const fresh = await fetch(key, { credentials: "same-origin", signal: AbortSignal.timeout(4_000) }).catch(() => null);
-      // A sign-in page answers with HTML: only an image is used.
       if (fresh?.ok && fresh.headers.get("content-type")?.startsWith("image/")) {
-        // A drawn stand-in for a picture the gateway couldn't read is shown, not kept under the picture's URL.
         if (cache && !fresh.headers.has("x-threebot-fallback")) {
           try {
             await cache.put(key, fresh.clone());
             const path = new URL(key).pathname;
             for (const old of await cache.keys()) if (old.url !== key && new URL(old.url).pathname === path) await cache.delete(old);
-          } catch { /* shown anyway; kept next time */ }
+          } catch {  }
         }
         response = fresh;
       }
@@ -200,8 +166,6 @@ async function imageData(url: unknown, embedded: unknown): Promise<string | unde
   }
 }
 
-// One notice's operations run in arrival order: a "resolved" push must not finish before the
-// "waiting" one it answers is shown (showing waits for the icon to load).
 const noticeTurns = new Map<string, Promise<unknown>>();
 function inTurn(tag: string, operation: () => Promise<unknown>): Promise<unknown> {
   const run = (noticeTurns.get(tag) ?? Promise.resolve()).then(operation, operation);
@@ -211,32 +175,20 @@ function inTurn(tag: string, operation: () => Promise<unknown>): Promise<unknown
 }
 
 self.addEventListener("push", (event) => {
-  // Payload shape comes from server/push.mts. Every push is shown: browsers require it, and Safari
-  // drops a subscription after three pushes that showed nothing. The gateway is the one that holds
-  // back a push about the Bot or room this device has open (lib/push.ts reports that). The tag is the one
-  // the page's own notification uses, so the two replace each other instead of stacking. The worker
-  // is a classic script with no imports, so the option guards are repeated from lib/notification.ts.
   let payload: {
     title?: unknown; body?: unknown; tag?: unknown; url?: unknown;
     icon?: unknown; badge?: unknown; timestamp?: unknown; kind?: unknown; show?: unknown;
     iconData?: unknown; badgeData?: unknown;
   } = {};
-  try { payload = event.data?.json() ?? {}; } catch { /* A push without JSON still gets a generic notification. */ }
+  try { payload = event.data?.json() ?? {}; } catch {  }
   const tag = typeof payload.tag === "string" && payload.tag ? payload.tag : "threebot";
   const title = typeof payload.title === "string" && payload.title ? payload.title : "Threebot";
   const data = { url: typeof payload.url === "string" ? payload.url : "./" };
-  // The Bot's own images (a push from an older gateway has none: the app's icon, as before).
   const images = async () => {
     const [icon, badge] = await Promise.all([imageData(payload.icon, payload.iconData), imageData(payload.badge, payload.badgeData)]);
     return { icon: icon ?? "/icon-192.png", ...(badge ? { badge } : {}) };
   };
-  // A request answered here or elsewhere: close its notice (the gateway sends no Safari device this).
-  // Chromium shows its own "updated in the background" notice when a push leaves nothing on screen,
-  // and Firefox spends a quota on such a push (the gateway sets `show` there), so in those cases the
-  // answered notice is replaced, quietly, by one that says so.
   if (payload.kind === "resolved") {
-    // After this notice's own turn, resolutions also go one at a time, so two at once can't both
-    // find an empty tray and each leave an "Answered".
     event.waitUntil(inTurn(tag, () => inTurn("\u0000resolutions", async () => {
       for (const notification of await self.registration.getNotifications({ tag })) notification.close();
       if (payload.show !== true) {
@@ -248,7 +200,6 @@ self.addEventListener("push", (event) => {
     })));
     return;
   }
-  // The worker's DOM lib predates `timestamp`; the browser supports it.
   const options: NotificationOptions & { timestamp?: number } = {
     body: typeof payload.body === "string" ? payload.body : "Finished",
     tag,
@@ -262,8 +213,6 @@ self.addEventListener("push", (event) => {
 self.addEventListener("pushsubscriptionchange", (event) => {
   event.waitUntil((async () => {
     const subscription = event.newSubscription;
-    // Only a renewal of a subscription the gateway knows: one turned off stays off (the gateway
-    // refuses it), and without the old one the page registers again on its next open.
     const replaces = event.oldSubscription?.endpoint;
     if (!subscription || !replaces) return;
     await fetch("/api/push/subscribe", {
@@ -285,7 +234,6 @@ self.addEventListener("notificationclick", (event) => {
     try {
       await open.navigate(target);
     } catch {
-      // A window the worker no longer controls cannot be navigated; open a new one instead.
       return self.clients.openWindow(target);
     }
   })());

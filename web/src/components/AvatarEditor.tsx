@@ -14,14 +14,12 @@ import "./avatar-editor.css";
 export type AvatarDraft = { shape: string; color: string; avatarImage?: string | null; avatarDefinition?: unknown };
 export const resetAvatar = (): AvatarDraft => ({ ...DEFAULT_AVATAR, avatarImage: null, avatarDefinition: null });
 
-/** A Bot drawing itself in the background: see useAvatarDrawing. */
 export type DrawControls = {
   drawing: Drawing | null;
   start: (description: string) => void;
   retry: () => void;
   discard: () => void;
   use: (definition: AvatarDefinition) => Promise<void>;
-  /** The model that draws, by name, and a way to change it in Settings. */
   model?: string | null;
   changeModel?: () => void;
 };
@@ -29,13 +27,9 @@ export type DrawControls = {
 type PickerProps = {
   choiceSize?: number; shape: string; color: string; disabled?: boolean;
   onChange: (shape: string, color: string, definition?: AvatarDefinition) => void;
-  /** Objects other Bots have drawn, offered for reuse. */
   shared?: AvatarDefinition[];
-  /** Asks for a new object from a description. Only offered for an existing Bot. */
   draw?: DrawControls;
-  /** Small labels over every group, as in the avatar editor. */
   labels?: boolean;
-  /** The drawn option being looked at before Use, or null when the choice is the shape itself. */
   onPreview?: (definition: AvatarDefinition | null) => void;
 };
 
@@ -44,20 +38,15 @@ const busyOption = (option: DrawingOption) => option.status === "drawing" || opt
 export function AvatarPicker({ shape, color, onChange, disabled = false, shared = [], draw, labels = false, onPreview }: PickerProps) {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState(0);
-  // A drawn option is selected until another shape is picked: the shape it was picked over, or null.
   const [optionOver, setOptionOver] = useState<string | null>(shape);
   const custom = isCustomColor(color);
   const [picking, setPicking] = useState(false);
-  // A colour picked that is exactly a palette swatch is stored by its name, except black: the black
-  // swatch turns white in dark mode, and a picked #000000 means black.
   const pickColor = (hex: string) => onChange(shape, PICKER_COLORS.find(c => c.id !== "black" && c.value.toLowerCase() === hex)?.id ?? hex);
   const drawing = draw?.drawing ?? null;
   const options = drawing?.options ?? [];
-  // The chosen option, or the first one that is ready.
   const ready = options.findIndex((option) => option.status === "ready");
   const pick = options[chosen]?.status === "ready" ? chosen : ready >= 0 ? ready : chosen;
   const picked = options[pick];
-  // One selection at a time: a picked drawing, or the shape, object or saved drawing it would replace.
   const previewed = optionOver === shape && picked?.status === "ready" ? picked.definition : null;
   useEffect(() => { onPreview?.(previewed); }, [previewed, onPreview]);
   useEffect(() => () => onPreview?.(null), [onPreview]);
@@ -100,7 +89,6 @@ export function AvatarPicker({ shape, color, onChange, disabled = false, shared 
   </fieldset>;
 }
 
-/** One option of a drawing: a spinner while it draws, then the drawing to pick. */
 function OptionTile({ option, index, count, color, chosen, disabled, onChoose }: { option: DrawingOption; index: number; count: number; color: string; chosen: boolean; disabled: boolean; onChoose: () => void }) {
   const label = count > 1 ? `Option ${index + 1} of ${count}` : "Drawing";
   if (option.status === "ready") return <button type="button" disabled={disabled} className="avatar-tile avatar-object avatar-object-draft" data-ready aria-pressed={chosen} aria-label={`${label}: ${option.definition.name}`} title={option.definition.name} onClick={onChoose}>
@@ -186,12 +174,11 @@ function AvatarImport({ color, disabled, onImport }: { color: string; disabled: 
   </details>;
 }
 
-export function AvatarEditor({ value, onChange, disabled = false, onPendingChange, shared, draw, actions }: { value: AvatarDraft; onChange: (value: AvatarDraft) => void; disabled?: boolean; onPendingChange?: (pending: boolean) => void; shared?: AvatarDefinition[]; draw?: DrawControls; /** Done and close, at the end of the header row on desktop. */ actions?: ReactNode }) {
+export function AvatarEditor({ value, onChange, disabled = false, onPendingChange, shared, draw, actions }: { value: AvatarDraft; onChange: (value: AvatarDraft) => void; disabled?: boolean; onPendingChange?: (pending: boolean) => void; shared?: AvatarDefinition[]; draw?: DrawControls;  actions?: ReactNode }) {
   const [tab, setTab] = useState<"bot" | "upload">("bot");
   const [crop, setCrop] = useState<Crop | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  // A drawn option shows here before Use, like any other choice; closing without Use keeps the saved one.
   const [drawn, setDrawn] = useState<AvatarDefinition | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -211,7 +198,6 @@ export function AvatarEditor({ value, onChange, disabled = false, onPendingChang
       const source = new Image(); source.src = url;
       await source.decode();
       if (!source.naturalWidth || source.naturalWidth * source.naturalHeight > 40_000_000) throw Error("That image could not be loaded");
-      // A decoded data URL keeps the crop independent of the file input/object URL.
       const reader = new FileReader();
       const data = await new Promise<string>((resolve, reject) => { reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(Error("That file could not be read")); reader.onerror = () => reject(Error("That file could not be read")); reader.readAsDataURL(file); });
       source.src = data; await source.decode();
@@ -241,7 +227,6 @@ export function AvatarEditor({ value, onChange, disabled = false, onPendingChang
     <button type="button" role="tab" aria-selected={tab === "bot"} disabled={disabled} onClick={() => { version.current++; setLoading(false); setCrop(null); setTab("bot"); }}><span className="avatar-desktop">Bot</span><span className="avatar-mobile">Shape</span></button>
     <button type="button" role="tab" aria-selected={tab === "upload"} disabled={disabled} onClick={() => setTab("upload")}>Upload</button>
   </div>;
-  // One surface: the preview on the left (on top on mobile), the header row and the choices beside it.
   return <div className="avatar-editor" onPaste={e => { const file = Array.from(e.clipboardData.files).find(f => f.type.startsWith("image/")); if (file) { e.preventDefault(); void load(file); } }}>
     <div className="avatar-editor-head">
       {tabs}
@@ -286,7 +271,6 @@ export function AvatarEditorDialog({ initial, onSave, onClose, shared, draw }: {
     try { await onSave(draft); onClose(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Couldn't save the avatar"); setSaving(false); }
   };
-  // Use saves the drawing straight to the Bot (with the colour picked here) and clears the job.
   const use = async (definition: AvatarDefinition) => {
     const next = { shape: objectShape(definition.id), color: draft.color, avatarImage: null, avatarDefinition: definition };
     await onSave(next);
@@ -294,7 +278,6 @@ export function AvatarEditorDialog({ initial, onSave, onClose, shared, draw }: {
     draw?.discard();
   };
   const done = <Pill disabled={saving || pending} onClick={() => void save()}>Done</Pill>;
-  // Mobile keeps the sheet's own header (Back, title, Done); desktop puts Done and close on the editor's header row.
   return <Modal title="Avatar" className="avatar-editor-sheet w-[560px]" onClose={close} onBack={close} headerActions={done}>
     <div className="dialog-body"><AvatarEditor value={draft} onChange={setDraft} disabled={saving} onPendingChange={setPending} shared={shared} draw={draw && { ...draw, use }} actions={<>{done}<IconButton className="avatar-editor-close" onClick={close} aria-label="Close"><X size={16} /></IconButton></>} />{error && <p role="alert" className="avatar-editor-error">{error}</p>}</div>
   </Modal>;

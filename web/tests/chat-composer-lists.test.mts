@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { listNewline } from "../src/lib/chatBehavior.ts";
 
-// Apply the edit the composer would make for a new line at the end of `value`, or at `|`.
 function enter(text: string) {
   const at = text.includes("|") ? text.indexOf("|") : text.length;
   const value = text.replace("|", "");

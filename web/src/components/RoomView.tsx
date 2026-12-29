@@ -34,18 +34,11 @@ type TimelineRow =
   | EventRow
   | RoomCard;
 
-/**
- * One room timeline: the user's turns from the room index and each member's replies from its own
- * room thread. The view re-reads the room every 2 s while open (see `ensureRoom`).
- */
 export function RoomView({ roomId, onBack }: { roomId: string; onBack?: () => void }) {
   const room = useApp((s) => (s.roomView?.id === roomId ? s.roomView : null));
   const offline = useApp((s) => s.offline);
-  // A live room index can still show replies painted from a member's saved copy: that is a copy too.
   const stale = useApp((s) => s.selectedRoom === roomId && (s.roomStale || [...(s.roomView?.members ?? []), ...(s.roomView?.formerMembers ?? [])].some((member) => !!member.threadId && s.threadData[member.threadId]?.stale === true)));
-  // Storage already answered that there is no copy: the page does not wait for the network to say so.
   const missing = useApp((s) => s.selectedRoom === roomId && s.roomMissing);
-  // The gateway said the room is gone; its copy is not a way back in.
   const gone = useApp((s) => s.selectedRoom === roomId && s.roomGone);
   const error = useApp((s) => (s.selectedRoom === roomId ? s.roomError : null));
   const threadData = useApp((s) => s.threadData);
@@ -61,22 +54,18 @@ export function RoomView({ roomId, onBack }: { roomId: string; onBack?: () => vo
     ensureRoom(roomId);
   }, [roomId]);
 
-  // The poll belongs to the open view; unmounting the room must not leave an interval behind.
   useEffect(() => () => {
     if (useApp.getState().selectedRoom === roomId) stopRoomPoll();
   }, [roomId]);
 
-  /** Current members plus the ones that left: their threads still hold the room's history. */
   const historyMembers = useMemo(() => (room ? [...room.members, ...(room.formerMembers ?? [])] : []), [room]);
 
-  // The same subscription Chat uses: watchThread feeds threadData for every member thread.
   const threadKey = historyMembers.flatMap((member) => (member.threadId ? [member.threadId] : [])).join("|");
   useEffect(() => {
     const unsubs = (threadKey ? threadKey.split("|") : []).map((threadId) => watchThread(threadId, false));
     return () => { for (const unsubscribe of unsubs) unsubscribe(); };
   }, [threadKey]);
 
-  /** Runs the room actually recorded; a message sent directly in a member's thread stays out. */
 
   const replies = useMemo<Reply[]>(() => roomLines(historyMembers, room?.turns ?? [], threadData), [historyMembers, room?.turns, threadData]);
   const delegated = useMemo(() => delegatedRows(historyMembers, room?.turns ?? [], threadData), [historyMembers, room?.turns, threadData]);
@@ -92,7 +81,6 @@ export function RoomView({ roomId, onBack }: { roomId: string; onBack?: () => vo
     return (slug: string) => names.get(slug) ?? slug;
   }, [historyMembers]);
 
-  /** Room-level outcomes that have no bubble of their own: stops, crashes and silent members. */
   const events = useMemo<EventRow[]>(() => {
     const rows: EventRow[] = [];
     for (const turn of room?.turns ?? []) {
@@ -138,7 +126,6 @@ export function RoomView({ roomId, onBack }: { roomId: string; onBack?: () => vo
     return rows.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0));
   }, [room?.turns, events, replies, delegated, cards]);
 
-  /** A member with a pending card is not "answering": it stopped and needs the user. */
   const waiting = useMemo(() => new Set(cards.map((card) => card.member.slug)), [cards]);
 
   const latestTurn = room?.turns.at(-1);
@@ -151,7 +138,6 @@ export function RoomView({ roomId, onBack }: { roomId: string; onBack?: () => vo
       return member ? [member] : [];
     });
     if (fromRuns.length > 0) return fromRuns;
-    // Before the dispatch is recorded, use the member thread's live status.
     return room.members.filter((member) => {
       if (!member.threadId) return false;
       const shell = threads[member.threadId];
@@ -190,20 +176,17 @@ export function RoomView({ roomId, onBack }: { roomId: string; onBack?: () => vo
         </div>
         <div className="grid min-h-0 flex-1 place-items-center px-6 text-center">
           {gone ? (
-            // Deleted on another device: the copy was forgotten, so this page will not come back.
             <div className="mx-auto flex w-full max-w-[320px] flex-col items-center" role="status">
               <h2 className="text-[16px] font-medium">This room no longer exists</h2>
               <p className="mt-1 text-[13.5px] text-muted">It may have been deleted on another device.</p>
               {onBack && <button type="button" onClick={onBack} className="mt-3 rounded-full bg-pill px-4 py-1.5 text-[13px] text-pill-fg">Go back</button>}
             </div>
           ) : missing && offline ? (
-            // Nothing kept for this room: it comes from the gateway, and the gateway is not answering.
             <div className="mx-auto flex w-full max-w-[320px] flex-col items-center" role="status">
               <h2 className="text-[16px] font-medium">Not on this device yet</h2>
               <p className="mt-1 text-[13.5px] text-muted">It will load when the gateway is reachable.</p>
             </div>
           ) : error ? (
-            // The gateway answered, and not with a room: keep the raw error for whoever needs it.
             <div className="mx-auto flex w-full max-w-[320px] flex-col items-center">
               <h2 className="text-[16px] font-medium">Couldn't load this room</h2>
               <p className="mt-1 text-[13.5px] text-muted">Try again in a moment.</p>
@@ -412,7 +395,6 @@ function RoomComposer({ roomId, members, mentionPolicy, lead, defaultResponder, 
   onStop: () => void;
 }) {
   const offline = useApp((s) => s.offline);
-  // A saved room's members may have changed: nothing is sent until the room itself is live.
   const savedCopy = useApp((s) => s.selectedRoom === roomId && s.roomStale);
   const mobile = useMobileChat();
   const initialDraft = useMemo(() => readRoomDraft(roomId), [roomId]);
@@ -437,8 +419,6 @@ function RoomComposer({ roomId, members, mentionPolicy, lead, defaultResponder, 
 
   const suggestions = useMemo(() => (mention ? mentionSuggestions(mention.query, candidates) : []), [mention, candidates]);
 
-  // Who this draft addresses, read with the same rules the server uses (mention-rules.mts). The chips
-  // answer "who is going to see this?" before sending, and a room has no other way to show it.
   const addressed = useMemo(() => {
     if (!text.trim()) return [] as { key: string; name: string; member?: MemberView }[];
     const matched = new Set(mentionsInText(text, [...members.map((member) => member.name), "everyone"], mentionPolicy).map((name) => name.toLowerCase()));
@@ -449,7 +429,6 @@ function RoomComposer({ roomId, members, mentionPolicy, lead, defaultResponder, 
     });
   }, [text, members, mentionPolicy]);
 
-  // The draft belongs to the room, not to this mount: going back or reloading keeps it, files included.
   useEffect(() => {
     const uploading = attachments.items
       .filter((item) => item.state === "uploading")
@@ -457,8 +436,6 @@ function RoomComposer({ roomId, members, mentionPolicy, lead, defaultResponder, 
     writeRoomDraft(roomId, { text, attachments: attachments.ready.map(({ type, id, name, mimeType, sizeBytes }) => ({ type, id, name, mimeType, sizeBytes })), uploading });
   }, [roomId, text, attachments.items, attachments.ready]);
 
-  // A draft that came back from disk may contain files whose upload died with the page. They
-  // cannot be resumed, so the composer says so instead of dropping them silently.
   useEffect(() => {
     const interrupted = initialDraft.uploading.length;
     if (interrupted === 0) return;
@@ -507,13 +484,10 @@ function RoomComposer({ roomId, members, mentionPolicy, lead, defaultResponder, 
   }, [text]);
 
   const submit = async () => {
-    // Enter reaches this too, so the offline guard belongs here and not only on the Send button.
     if (offline || savedCopy) return;
     const trimmed = text.trim();
     if ((!trimmed && attachments.ready.length === 0) || sending || resetting || attachments.busy) return;
     const names = members.map((member) => member.name);
-    // The server's explicit list wins and ignores "@all" as a slug, so it expands to every member.
-    // `@all` and `@everyone` both mean every member, as on the server.
     const mentions = Array.from(new Set(mentionsInText(trimmed, [...names, "everyone"], mentionPolicy).flatMap((name) => {
       if (name === "all" || name.toLowerCase() === "everyone") return members.map((member) => member.slug);
       const member = members.find((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
@@ -536,14 +510,12 @@ function RoomComposer({ roomId, members, mentionPolicy, lead, defaultResponder, 
     }
   };
 
-  /** Start over: the same threads, a fresh session each, and no messages left to read. */
   const startOver = async () => {
     if (resetting || sending) return;
     setResetting(true);
     setError("");
     try {
       await resetRoom(roomId);
-      // What was written but not sent is not part of the conversation being cleared.
       setMention(null);
       setConfirmReset(false);
       toast("Room restarted with fresh sessions");
@@ -560,7 +532,6 @@ function RoomComposer({ roomId, members, mentionPolicy, lead, defaultResponder, 
     plus.current?.focus({ preventScroll: true });
   };
 
-  // Opening the question takes focus out of the menu that asked it; the calm answer gets it.
   useEffect(() => {
     if (confirmReset) resetGroup.current?.querySelector<HTMLButtonElement>("button")?.focus();
   }, [confirmReset]);
@@ -667,7 +638,6 @@ function RoomComposer({ roomId, members, mentionPolicy, lead, defaultResponder, 
                     return;
                   }
                 }
-                // On a phone Enter is the newline key; the send button is the only way to send.
                 if (!mobile && event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
                   void submit();
@@ -691,7 +661,6 @@ function RoomComposer({ roomId, members, mentionPolicy, lead, defaultResponder, 
   );
 }
 
-/** One line for a delegation card: how many tasks and how far they are, never the whole list. */
 function delegatedSummary(row: DelegatedRow): string {
   const total = row.tasks.length;
   const count = { working: 0, done: 0, failed: 0, stopped: 0 };
@@ -704,7 +673,6 @@ function delegatedSummary(row: DelegatedRow): string {
   return `Delegated ${parts.join(" · ")}`;
 }
 
-/** The four states a delegated task's dot and the card's summary share. */
 function taskState(status: string): "working" | "done" | "failed" | "stopped" {
   if (["pending", "preparing", "queued", "starting", "running", "waiting"].includes(status)) return "working";
   if (status === "completed") return "done";

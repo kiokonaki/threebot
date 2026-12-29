@@ -1,28 +1,18 @@
-// A Bot's memory is plain Markdown: `memory/MEMORY.md` in the Bot's folder, plus
-// `.botapp/shared-memory.md` for what every Bot should know. The Bot edits these files like any
-// other file, and the user edits them in the Memory tab.
-//
-// The gateway copies a bounded snapshot of both files into the Bot's `AGENTS.md`, so a fresh
-// session starts knowing what is in them without reading anything.
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
-/** How much of each file goes into `AGENTS.md`. The files themselves can be longer. */
 export const MEMORY_LIMITS = Object.freeze({
-  // The snapshot is paid for in every session, so it stays bounded.
   snapshotBotLines: 200,
   snapshotBotChars: 8_000,
   snapshotSharedLines: 60,
   snapshotSharedChars: 2_500,
-  // A save from the Memory tab larger than this is refused; it is far past what a snapshot carries.
   fileChars: 200_000,
 });
 
 export type MemoryLimits = { -readonly [K in keyof typeof MEMORY_LIMITS]: number };
 export type MemoryScope = "bot" | "shared";
 
-/** What the gateway reads to render `AGENTS.md`, and what the watcher compares between ticks. */
 export type MemorySnapshot = {
   bot: string;
   shared: string;
@@ -31,7 +21,6 @@ export type MemorySnapshot = {
   truncated: { bot: boolean; shared: boolean };
 };
 
-/** One memory file as the Memory tab sees it. */
 export type MemoryFile = { path: string; text: string; revision: string };
 
 export type MemorySaveResult =
@@ -50,13 +39,10 @@ function normalizeText(value: string): string {
   return value.replace(/\r\n?/g, "\n");
 }
 
-/** The revision a save must send back, so it never silently replaces a newer edit. */
 export function revisionOf(content: string): string {
   return createHash("sha256").update(normalizeText(content)).digest("hex");
 }
 
-// The snapshot is pasted inside AGENTS.md's managed block and a `<memory>` element, so the file
-// can't close either of them early.
 function sanitizeMemoryText(value: string): string {
   return normalizeText(value)
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, "")
@@ -71,7 +57,6 @@ function clipSnapshot(value: string, maxLines: number, maxChars: number, file: s
     .split("\n")
     .map((line) => line.trimEnd())
     .filter((line) => line.trim().length > 0);
-  // The file's own title is already implied by the snapshot's headings.
   if (lines[0] && /^#\s+/u.test(lines[0])) lines.shift();
   let truncated = false;
   const kept: string[] = [];
@@ -97,7 +82,6 @@ async function readIfExists(file: string): Promise<string> {
   }
 }
 
-/** Read both files, bounded for the prompt. */
 export async function readSnapshot({ botDir, sharedFile, limits = {} }: { botDir: string; sharedFile: string; limits?: Partial<MemoryLimits> }): Promise<MemorySnapshot> {
   const merged = { ...MEMORY_LIMITS, ...limits };
   const [botRaw, sharedRaw] = await Promise.all([readIfExists(memoryFilePath(botDir, sharedFile, "bot")), readIfExists(sharedFile)]);
@@ -112,7 +96,6 @@ export async function readSnapshot({ botDir, sharedFile, limits = {} }: { botDir
   };
 }
 
-/** The `<memory>` block inside `AGENTS.md`. Memory is data; the delimiters make that explicit. */
 export function renderMemoryBlock(snapshot: MemorySnapshot): string {
   if (!snapshot.shared.trim() && !snapshot.bot.trim()) return "";
   return [
@@ -126,13 +109,10 @@ export function renderMemoryBlock(snapshot: MemorySnapshot): string {
   ].join("\n");
 }
 
-/** A stable key for a snapshot, so the watcher writes `AGENTS.md` only when something changed. */
 export function memorySignature(snapshot: MemorySnapshot): string {
   return `${snapshot.revision}|${snapshot.sharedRevision}`;
 }
 
-/** Both files for the Memory tab, whole. */
-/** `botPath` is how the Memory tab names the Bot's file: inside its folder, `.bot/` for a Bot made from a project. */
 export async function readMemoryFiles({ botDir, sharedFile, botPath = "memory/MEMORY.md" }: { botDir: string; sharedFile: string; botPath?: string }): Promise<{ bot: MemoryFile; shared: MemoryFile }> {
   const [bot, shared] = await Promise.all([readIfExists(memoryFilePath(botDir, sharedFile, "bot")), readIfExists(sharedFile)]);
   return {
@@ -141,7 +121,6 @@ export async function readMemoryFiles({ botDir, sharedFile, botPath = "memory/ME
   };
 }
 
-/** Write a file through a temp name and rename, so a reader never sees half a file. */
 export async function writeTextAtomic(file: string, content: string, mode?: number): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const existing = await fs.stat(file).catch(() => null);
@@ -157,7 +136,6 @@ export async function writeTextAtomic(file: string, content: string, mode?: numb
 
 const writers = new Map<string, Promise<void>>();
 
-// Saves to one file run one at a time, so two saves holding the same revision can't both pass.
 async function oneWriter<T>(file: string, work: () => Promise<T>): Promise<T> {
   const run = (writers.get(file) ?? Promise.resolve()).then(work);
   const settled = run.then(() => {}, () => {});
@@ -169,10 +147,6 @@ async function oneWriter<T>(file: string, work: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * Save the Memory tab's text. The save only goes through if the file still has the revision the
- * tab loaded; otherwise the Bot (or another tab) changed it, and the caller gets the current text.
- */
 export function saveMemoryFile({ botDir, sharedFile, scope, text, expectedRevision }: { botDir: string; sharedFile: string; scope: MemoryScope; text: unknown; expectedRevision: unknown }): Promise<MemorySaveResult> {
   if (typeof text !== "string" || typeof expectedRevision !== "string") return Promise.resolve({ ok: false, code: "invalid", message: "text and expectedRevision are required" });
   if (text.length > MEMORY_LIMITS.fileChars) return Promise.resolve({ ok: false, code: "invalid", message: `Memory is limited to ${MEMORY_LIMITS.fileChars.toLocaleString("en-US")} characters.` });

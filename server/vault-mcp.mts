@@ -1,27 +1,16 @@
-// The Bots' own MCP server ("bot"), served by the gateway at POST /mcp/bot (Streamable HTTP,
-// plain JSON responses). Its tools let a Bot use the Vault without ever seeing a password:
-// the gateway types the password into the Bot's browser tab itself. New secrets come in through
-// T3's own secure card (request_secret, delivery "file"), so asking works in every T3 client;
-// vault_save_login then moves the value from T3's file into the Vault.
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { promises as fs } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { CONTACT_FIELDS, repeatedValues, matchesSite, siteDomain, type Vault } from "./vault.mts";
 
-/** Tool arguments as an MCP client sent them; each tool checks the fields it uses. */
 type ToolArgs = Record<string, any>;
-/** A JSON-RPC message from the wire, before validation. */
 type RpcMessage = any;
 export interface ToolResult { content: { type: "text"; text: string }[]; isError?: boolean }
 export interface RpcResponse { jsonrpc: "2.0"; id: unknown; result?: unknown; error?: { code: number; message: string } }
-/** A server-browser tab of a Bot. */
 export interface BrowserTab { tabId: string; url: string; title?: string }
-/** The parts of a Bot the tools use. */
 export interface BotRef { slug: string }
-/** The authenticated caller of the tool server: a Bot's own bearer, or the legacy shared bearer. */
 export interface McpAuth { botSlug: string | null; legacy: boolean }
-/** More tools served alongside the Vault's (the Projects board and memory). */
 export interface ExtraTools {
   tools: ReadonlyArray<{ name: string }>;
   instructions?: string;
@@ -140,24 +129,9 @@ function toolJson(value: unknown): ToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value) }] };
 }
 
-/**
- * @param deps.vault          the store from createVault
- * @param deps.findBotByThread (threadId) => Promise<bot|null>
- * @param deps.listTabs       (threadId) => Promise<[{tabId, url, title}]> (server-browser tabs)
- * @param deps.typeIntoTab    ({threadId, tabId, text}) => Promise<void>
- * @param deps.secretsDir     where T3's request_secret (delivery "file") writes values; vault_save_login only reads from here
- * @param deps.tokenDir       private directory for vault_secret_file's files, emptied on start
- * @param deps.log            (line) => void, never given secrets
- */
-/**
- * `extra` adds more tools to the same server (the Projects board): { tools, call(name, args, { botFor }) },
- * or a function returning that or null, asked on every request, so a switched-off feature's tools are neither listed nor callable.
- */
 export function createBotTools({ vault, findBotByThread, listTabs, typeIntoTab, secretsDir, tokenDir, log = () => {}, secretFileTtlMs = SECRET_FILE_TTL_MS, extra: extraTools = null }: BotToolsDeps) {
-  // Files from an earlier run have no timer left to delete them.
   const ready = tokenDir ? fs.rm(tokenDir, { recursive: true, force: true }).then(() => fs.mkdir(tokenDir, { recursive: true, mode: 0o700 })).catch(() => {}) : Promise.resolve();
 
-  /** The value of a file T3 wrote for request_secret; anything outside secretsDir is refused. */
   async function readT3Secret(file: unknown) {
     if (!secretsDir) throw new Error("Saving secrets isn't set up on this server.");
     let real: string, root: string;
@@ -277,12 +251,10 @@ export function createBotTools({ vault, findBotByThread, listTabs, typeIntoTab, 
           return toolError(`Unknown tool ${name}`);
       }
     } catch (e) {
-      // Errors from here never contain secrets: vault errors are generic and fill errors are ours.
       return toolError(String((e as { message?: unknown } | null | undefined)?.message ?? e));
     }
   }
 
-  /** One JSON-RPC message → response object, or null for notifications. */
   async function handleRpc(msg: RpcMessage, auth: McpAuth = { botSlug: null, legacy: true }): Promise<RpcResponse | null> {
     if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
       return { jsonrpc: "2.0", id: msg?.id ?? null, error: { code: -32600, message: "Invalid request" } };
@@ -318,7 +290,6 @@ export function createBotTools({ vault, findBotByThread, listTabs, typeIntoTab, 
     }
   }
 
-  /** `ready` settles once tokenDir has been emptied and re-created; await it before removing tokenDir's parent. */
   return { callTool, handleRpc, ready };
 }
 export type BotTools = ReturnType<typeof createBotTools>;
@@ -331,7 +302,6 @@ function hostOf(url: string) {
   }
 }
 
-/** Constant-time bearer check. */
 export function bearerMatches(header: unknown, expected: string | null | undefined) {
   const m = /^Bearer\s+(.+)$/i.exec(String(header ?? ""));
   if (!m || !expected) return false;
@@ -340,10 +310,6 @@ export function bearerMatches(header: unknown, expected: string | null | undefin
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/**
- * HTTP handler for /mcp/bot. Only local processes with the bearer may call it; requests that came
- * through the Cloudflare tunnel (which also arrive from 127.0.0.1) carry forwarding headers and are refused.
- */
 export async function handleMcpHttp(
   req: IncomingMessage,
   res: ServerResponse,

@@ -1,4 +1,3 @@
-/* Docked to the right of the conversation on desktop, a sheet over it on the phone. */
 .side-chat-sheet { position: absolute; inset: 0 0 0 auto; z-index: 30; display: flex; width: min(440px, 100%); min-height: 0; flex-direction: column; border-left: 1px solid var(--border); background: var(--bg-chat); box-shadow: var(--shadow-pop); animation: side-chat-in 180ms cubic-bezier(.2, .8, .2, 1); }
 .side-chat-bar { display: flex; min-height: 52px; flex-shrink: 0; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); padding: 6px 8px 6px 14px; }
 .side-chat-heading { display: flex; min-width: 0; flex: 1; flex-direction: column; }

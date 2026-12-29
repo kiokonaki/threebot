@@ -10,9 +10,6 @@ import { buildOnce, domWindow } from "./support.mts";
 import { installWorkers, loadWorkerHighlighter } from "./highlight-worker-fixture.mts";
 import { fileURLToPath } from "node:url";
 
-// Real ReactMarkdown, React DOM, Shiki and clipboard helper. A test-only module
-// gate controls when the actual highlighter settles, including rejected imports.
-// DOM identity/offset checks here do not stand in for real browser geometry.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel { constructor() { super(); channels.push(this); } };
 const window = domWindow(new Window({ url: "https://markdown-highlighting.test" }));
@@ -133,9 +130,6 @@ test("theme changes use real token colors without loading, retokenizing, replaci
   const light = window.getComputedStyle(keyword).color;
   assert.equal(light, "#D73A49");
   document.documentElement.classList.add("dark");
-  // happy-dom caches descendant selector matches after ancestor class changes.
-  // Dirty a harmless test attribute to recompute the real stylesheet cascade;
-  // root will verify live class switching in Chrome.
   keyword.setAttribute("data-style-probe", "dark");
   assert.equal(window.getComputedStyle(keyword).color, "#F97583");
   assertStable(original, source); assert.equal(token("const"), keyword);

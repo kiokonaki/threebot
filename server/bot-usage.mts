@@ -1,6 +1,3 @@
-// Bot token usage: a small ledger the gateway appends to every 15 minutes from Bot thread
-// projections, and the two API shapes Settings › Usage reads. Counts only — no prompts, no
-// thread titles, no transcript paths leave this file.
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -10,8 +7,6 @@ export type UsageEntry = { key: string; day: string; bot: string; source: UsageS
 export type UsageRow = { day: string; bot: string; source: UsageSource; model: string; input: number; cached: number; cacheWrite: number; output: number; turns: number };
 export type UsageLedgerFile = { version: 1; since: string; entries: UsageEntry[] };
 
-// The parts of T3's `orchestration.getThreadProjection` result read here (same turns as telemetry.mts,
-// plus the message/run fields that tell a routine or another Bot from the person).
 export type UsageProjection = {
   thread?: { id?: unknown } | null;
   threadId?: unknown;
@@ -29,13 +24,11 @@ const cost = (value: unknown) => typeof value === "number" && Number.isFinite(va
 const text = (value: unknown, max: number) => typeof value === "string" && value ? value.slice(0, max) : null;
 const cleanModel = (value: unknown) => typeof value === "string" && MODEL.test(value) ? value : null;
 
-/** YYYY-MM-DD of an instant in a zone; an unusable zone falls back to UTC. */
 export function dayIn(timeZone: string | undefined, ms: number): string {
   try { return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms); }
   catch { return new Date(ms).toISOString().slice(0, 10); }
 }
 
-/** The `days` calendar days ending today, oldest first, in the zone. */
 export function usageDays(days: number, timeZone: string | undefined, now = Date.now()): { since: string; until: string; days: string[] } {
   const [y, m, d] = dayIn(timeZone, now).split("-").map(Number);
   const list: string[] = [];
@@ -46,11 +39,6 @@ export function usageDays(days: number, timeZone: string | undefined, now = Date
   return { since: list[0]!, until: list[list.length - 1]!, days: list };
 }
 
-/**
- * The finished provider turns of one projection as ledger entries. `bot` is the Bot's slug; a turn whose
- * run started from a routine message is "routine", one started by an agent or the server is another "bot",
- * and everything else is "you".
- */
 export function turnsFromProjection(projection: UsageProjection | null | undefined, { bot, timeZone }: { bot: string; timeZone?: string }): UsageEntry[] {
   if (!projection || !Array.isArray(projection.providerTurns)) return [];
   const threadId = text(projection.thread?.id, 200) ?? text(projection.threadId, 200);
@@ -78,7 +66,6 @@ export function turnsFromProjection(projection: UsageProjection | null | undefin
     const id = text(turn.id, 200) ?? `${attemptId ?? ""}:${completedAt}`;
     entries.push({
       key: `${threadId}:${id}`, day: dayIn(timeZone, Date.parse(completedAt)), bot: bot.slice(0, 100), source, model,
-      // T3's inputTokens already include cache reads and writes; `input` is the uncached part, as in T3's usage summary.
       input: Math.max(0, count(u.inputTokens) - count(u.cachedInputTokens) - count(u.cacheCreationTokens)) + count(u.otherUsage?.inputTokens),
       cached: count(u.cachedInputTokens), cacheWrite: count(u.cacheCreationTokens),
       output: count(u.outputTokens) + count(u.otherUsage?.outputTokens),
@@ -87,14 +74,9 @@ export function turnsFromProjection(projection: UsageProjection | null | undefin
   return entries;
 }
 
-/**
- * The scan watermark after a pass. Threads count oldest first, and the mark only moves past a thread once it
- * and every older one were read, so a failed, skipped or over-budget thread is read again on the next pass.
- */
 export function nextScanWatermark(previous: number, results: readonly { updatedAt: number; read: boolean }[]): number {
   let mark = previous;
   for (const result of [...results].sort((a, b) => a.updatedAt - b.updatedAt)) {
-    // Stay below the unread thread: the next pass picks threads updated after the mark.
     if (!result.read) return Math.max(previous, Math.min(mark, result.updatedAt - 1));
     if (result.updatedAt > mark) mark = result.updatedAt;
   }
@@ -112,10 +94,6 @@ const validEntry = (value: unknown): value is UsageEntry => {
     && count(e.input) === e.input && count(e.cached) === e.cached && count(e.cacheWrite) === e.cacheWrite && count(e.output) === e.output;
 };
 
-/**
- * Older ledgers could count every thread in a shared project. Hide only entries whose source thread
- * is still known and confirmed to be outside that adopted Bot's ownership.
- */
 export function usageEntryFilter(
   sharedProjects: ReadonlyMap<string, string>,
   threads: ReadonlyMap<string, { projectId?: string | null; owner?: string }>,
@@ -124,7 +102,6 @@ export function usageEntryFilter(
     const project = sharedProjects.get(entry.bot);
     if (!project) return true;
     let thread: { projectId?: string | null; owner?: string } | undefined;
-    // Thread IDs may include colons. Use the longest known prefix before the turn ID.
     for (let i = entry.key.indexOf(":"); i >= 0; i = entry.key.indexOf(":", i + 1)) {
       thread = threads.get(entry.key.slice(0, i)) ?? thread;
     }
@@ -140,11 +117,10 @@ export function createUsageLedger({ file, now = Date.now }: { file: string; now?
     if (state) return state;
     let raw: string | null = null;
     let saved: UsageLedgerFile | null = null;
-    try { raw = await fs.readFile(file, "utf8"); } catch { /* No ledger yet. */ }
-    try { saved = raw === null ? null : JSON.parse(raw); } catch { /* Handled below. */ }
+    try { raw = await fs.readFile(file, "utf8"); } catch {  }
+    try { saved = raw === null ? null : JSON.parse(raw); } catch {  }
     const valid = !!saved && saved.version === 1 && typeof saved.since === "string" && Array.isArray(saved.entries);
     if (raw !== null && !valid) {
-      // Keep an unreadable ledger for inspection instead of overwriting it on the next save.
       await fs.rename(file, `${file}.broken`).catch(() => {});
       console.log(`usage ledger: unreadable file moved to ${path.basename(file)}.broken; starting a new one`);
     }
@@ -155,12 +131,10 @@ export function createUsageLedger({ file, now = Date.now }: { file: string; now?
   };
   return {
     load,
-    /** Merges entries by key (the newest read of a turn wins) and drops anything older than 90 days. */
     async add(entries: readonly UsageEntry[]) {
       const s = await load();
       const byKey = new Map(s.entries.map((entry) => [entry.key, entry]));
       for (const entry of entries) if (validEntry(entry)) byKey.set(entry.key, entry);
-      // An entry's key is the record that its turn was counted, so it goes when the entry does.
       const cutoff = new Date(now() - PRUNE_DAYS).toISOString().slice(0, 10);
       s.entries = [...byKey.values()].filter((entry) => entry.day >= cutoff);
     },
@@ -170,7 +144,6 @@ export function createUsageLedger({ file, now = Date.now }: { file: string; now?
       await fs.writeFile(`${file}.tmp`, JSON.stringify(s) + "\n", { mode: 0o600 });
       await fs.rename(`${file}.tmp`, file);
     },
-    /** Totals per day, Bot, source and model over the last 7 or 30 days in the zone. */
     async rows({ days, timeZone, include }: { days: number; timeZone?: string; include?: (entry: UsageEntry) => boolean }) {
       const s = await load();
       let zone = timeZone?.trim() || undefined;
@@ -191,10 +164,6 @@ export function createUsageLedger({ file, now = Date.now }: { file: string; now?
 
 const windowsHome = (home: string) => process.platform === "win32" || /^(?:[a-z]:[/\\]|[/\\]{2}[^/\\])/i.test(home);
 
-/**
- * A transcript root as a provider label, or null when it isn't one of the known homes (the caller then
- * shows T3's provider kind instead). Never returns a path.
- */
 export function providerForSourcePath(sourcePath: unknown, home: string = homedir()): string | null {
   if (typeof sourcePath !== "string") return null;
   const win = windowsHome(home);
@@ -217,7 +186,6 @@ export function providerForSourcePath(sourcePath: unknown, home: string = homedi
 
 export type AccountUsage = { account: string; input: number; cached: number; cacheWrite: number; output: number; costUsd: number; unpricedRecords: number };
 
-/** T3's usage-summary buckets as per-account totals; transcript paths become labels here, never in the browser. */
 export function accountsFromBuckets(buckets: unknown, home: string = homedir()): AccountUsage[] {
   const num = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
   const totals = new Map<string, AccountUsage>();

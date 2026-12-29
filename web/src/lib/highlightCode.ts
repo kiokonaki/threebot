@@ -26,8 +26,6 @@ function drain() {
   if (active) return;
   const job = queue.shift();
   if (!job) return;
-  // This watchdog covers loading and complete tokenization, and can interrupt
-  // synchronous regex work. It never accepts Shiki's silent partial coloring.
   active = { job, timer: setTimeout(failed, 5_000) };
   try {
     if (!worker) {
@@ -51,7 +49,6 @@ function drain() {
   }
 }
 
-/** Plain source renders first; no grammar or regex engine runs on the UI thread. */
 export function highlightCode(source: string, tag: string, signal?: AbortSignal): Promise<CodeToken[] | null> {
   const language = codeLanguage(tag);
   if (!language || !boundedCode(source) || signal?.aborted || queue.length >= 32) return Promise.resolve(null);
@@ -65,9 +62,6 @@ export function highlightCode(source: string, tag: string, signal?: AbortSignal)
       const index = queue.indexOf(job);
       if (index !== -1) queue.splice(index, 1);
       job.settle(null);
-      // An active scan may finish and warm the worker; its result is discarded.
-      // Queued replacements are removed immediately, so streaming cannot build
-      // an unbounded backlog or repeatedly restart cold grammar compilation.
     }
     signal?.addEventListener("abort", cancel, { once: true });
     queue.push(job);

@@ -1,12 +1,8 @@
-// The optional routine that keeps a Bot's memory file tidy. T3 owns scheduled tasks; this module
-// only writes one through the existing RPC, with a dedicated conversation so a run never touches
-// the Bot's chat or re-reads it.
 import { randomUUID } from "node:crypto";
 import type { Bot } from "./main-bot.mts";
 import { MEMORY_LIMITS } from "./memory.mts";
 import type { T3Client } from "./t3rpc.mts";
 
-/** Only the two RPC calls this module needs, so a fake client is a fake client. */
 type RoutineClient = Pick<T3Client, "stream" | "call">;
 
 export const MEMORY_TIDY_TITLE = "Tidy memory";
@@ -35,7 +31,6 @@ export type MemoryTidyTask = {
   threadMode?: string;
   schedule: { type: string; timeOfDay?: string; weekdays?: number[]; [key: string]: unknown };
   projectId: string;
-  /** Present on T3's task; kept so a frequency change does not reset a model chosen for the tidy. */
   modelSelection?: unknown;
   lastRunAt?: string | null;
   lastRunStatus?: string | null;
@@ -44,7 +39,6 @@ export type MemoryTidyTask = {
 
 type RpcTask = Partial<MemoryTidyTask> & { id?: string; [key: string]: unknown };
 
-/** T3 exposes routines as a subscription, not a list RPC. Take the first snapshot and cancel it. */
 export async function listScheduledTasks(client: RoutineClient, timeoutMs = 5_000): Promise<MemoryTidyTask[]> {
   return await new Promise((resolve, reject) => {
     let settled = false;
@@ -67,7 +61,6 @@ export async function listScheduledTasks(client: RoutineClient, timeoutMs = 5_00
   });
 }
 
-/** The linked routine first; then a title match, for a Bot from before the link was stored. */
 export async function findMemoryTidy(client: RoutineClient, bot: Bot): Promise<MemoryTidyTask | null> {
   const tasks = await listScheduledTasks(client);
   const linked = typeof bot.memoryTidyRoutineId === "string" ? bot.memoryTidyRoutineId : null;
@@ -80,10 +73,6 @@ export function memoryTidySchedule(frequency: Exclude<MemoryTidyFrequency, "off"
   return { type: "fixed_time", timeOfDay: "03:30", ...(frequency === "weekly" ? { weekdays: [1] } : {}) };
 }
 
-/**
- * Off pauses the routine and keeps it, so the chosen time survives. Weekly and nightly create it
- * once and then edit that same task; a bound routine keeps its conversation across edits.
- */
 export async function setMemoryTidy({ client, bot, frequency, modelSelection }: {
   client: RoutineClient;
   bot: Bot;
@@ -105,15 +94,10 @@ export async function setMemoryTidy({ client, bot, frequency, modelSelection }: 
     enabled: true,
     schedule: memoryTidySchedule(frequency),
     projectId: bot.projectId,
-    // The first run launches the dedicated thread; fresh_session starts later runs in a new
-    // provider session there, so the routine never grows a context and never reads the Bot's chat.
     threadId: existing?.threadId ?? null,
     threadMode: existing?.threadMode ?? "fresh_session",
     workspaceStrategy: { type: "root" },
-    // A model chosen for this routine wins over the Bot's current one; changing the frequency is not
-    // a request to change the model.
     modelSelection: existing?.modelSelection ?? modelSelection,
-    // It only edits files inside memory/. Commands still ask; no need for full access.
     runtimeMode: "auto-accept-edits",
     interactionMode: "default",
     createdBy: "user",

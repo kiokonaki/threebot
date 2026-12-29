@@ -6,11 +6,8 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
 
-/** What the client posts to its worker (HighlightRequest in src/lib/highlightCode.shared.ts). */
 type HighlightRequest = { id: number; source: string; language: string };
 
-// Only adapt the browser worker transport. The emitted production worker,
-// Shiki, grammars and client scheduler all execute without replacement.
 export function installWorkers() {
   const original = globalThis.Worker;
   const workers: FakeWorker[] = [];
@@ -55,7 +52,6 @@ export function installWorkers() {
 export async function loadWorkerHighlighter() {
   const directory = await mkdtemp(join(tmpdir(), "bot-highlight-worker-"));
   const workerModules = new Set();
-  // A library build may return one output per format, so this one doesn't use buildOnce.
   const result = await build({
     configFile: false, logLevel: "silent", base: "./",
     worker: { plugins: () => [{

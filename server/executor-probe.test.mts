@@ -13,7 +13,6 @@ interface FixtureOptions {
   failAt?: string; fault?: string; linked?: boolean; httpAuthFailure?: boolean; cleanupStatus?: number; notificationStatus?: number;
   authStatus?: number; version?: string; noSearch?: boolean; session?: boolean; sessionId?: string; sse?: boolean; batch?: boolean;
 }
-// The JSON-RPC body exactly as the probe sent it.
 interface RecordedRequest { path: string; method: string | undefined; headers: http.IncomingHttpHeaders; body: any }
 
 const TOKEN = 'fake-private-probe-token';
@@ -29,7 +28,6 @@ async function fixture(t: TestContext, options: FixtureOptions = {}) {
     const text = Buffer.concat(chunks).toString();
     const body = text ? JSON.parse(text) : null;
     const url = new URL(req.url!, 'http://fixture.invalid');
-    // The probe never requests `/`; local tools can probe any newly opened port.
     if (req.url !== '/') state.requests.push({ path: req.url!, method: req.method, headers: req.headers, body });
     if (!url.pathname.endsWith('/mcp')) {
       if (options.httpAuthFailure) return json(res, { error: TOKEN }, 401);
@@ -67,9 +65,8 @@ async function fixture(t: TestContext, options: FixtureOptions = {}) {
       const wrong = { jsonrpc: '2.0', id: body.id + 200, result: { private: TOKEN } };
       const bytes = Buffer.from(`: comment\r\nevent: message\r\ndata: ${JSON.stringify(unrelated)}\r\n\r\ndata: ${JSON.stringify(wrong)}\n\ndata: ${JSON.stringify(message)}\r\n\r\n`);
       res.on('close', () => state.closed.push(body.method));
-      // One-byte chunks force the transport to retain split UTF-8 and CRLF.
       for (const byte of bytes) { if (res.destroyed) break; res.write(Buffer.from([byte])); await new Promise(setImmediate); }
-      return; // Deliberately do not end: the client must stop at its matching reply.
+      return;
     }
     if (options.batch) return json(res, [{ jsonrpc: '2.0', method: 'notifications/message', params: {} }, message], 200, headers);
     json(res, message, 200, headers);
@@ -78,7 +75,6 @@ async function fixture(t: TestContext, options: FixtureOptions = {}) {
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); });
   const profile: CloudExecutorProfile = { kind: 'cloud', organization: 'workspace', apiUrl: origin, publicUrl: origin, mcpUrl: `${origin}/org/workspace/mcp?elicitation_mode=model`, credential: { source: 'environment', value: TOKEN } };
-  // The unused backup is deliberately incomplete.
   const configuration: ExecutorConfiguration = { active: 'cloud', profile, profiles: { cloud: profile, 'self-hosted': { apiUrl: 'http://127.0.0.1:1' } as SelfHostedExecutorProfile } };
   return { state, origin, profile, configuration };
 }

@@ -72,7 +72,6 @@ test("the Memory tab reads both files whole and saves against their revision", a
     assert.equal(saved.ok, true);
     assert.equal(await readFile(path.join(botDir, "memory", "MEMORY.md"), "utf8"), "# Alpha memory\n\n- Prefers long answers.\n");
 
-    // The Bot edited the file after the tab loaded it: the tab's stale save is refused with the current text.
     const stale = await saveMemoryFile({ botDir, sharedFile, scope: "bot", text: "overwrite", expectedRevision: files.bot.revision });
     assert.equal(stale.ok, false);
     assert.equal(stale.ok === false && stale.code, "conflict");

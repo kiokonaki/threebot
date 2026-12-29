@@ -7,7 +7,6 @@ import { renderBotAvatar } from "./bot-avatar.mts";
 import { renderAgentsMd } from "./bot-template.mts";
 import { objectEyeColor } from "./object-avatars.mts";
 
-// Every 24th step of each channel: 1,331 colours from black to white, including the saturated corners.
 const GRID = Array.from({ length: 11 ** 3 }, (_, i) => `#${[i % 11, Math.floor(i / 11) % 11, Math.floor(i / 121)].map(n => Math.min(255, n * 25.5).toString(16).split(".")[0].padStart(2, "0")).join("")}`);
 const EDGES = ["#000000", "#15131c", "#ffffff", "#fbf9f2", "#39ff14", "#1a00ff", "#ff0000", "#ffff00", "#00ffff", "#ff00ff"];
 
@@ -39,11 +38,8 @@ test("on any fill, the face stays readable on both themes", () => {
     const ink = avatarInk(fill);
     for (const theme of ["light", "dark"] as const) {
       const { edge, eye, ink: overlay } = ink[theme];
-      // The silhouette: the fill itself, or its outline, stands off the page.
       assert.ok(Math.max(contrast(fill, SURFACES[theme]), edge ? contrast(edge, SURFACES[theme]) : 0) >= READABLE, `${fill} ${theme}: body vanishes`);
-      // The eyes: cut out (showing the page) or painted, they contrast with the body.
       assert.ok(contrast(eye ?? SURFACES[theme], fill) >= (eye ? 3 : READABLE), `${fill} ${theme}: eyes vanish`);
-      // Thinking dots, rings and names around the body.
       assert.ok(contrast(overlay, SURFACES[theme]) >= READABLE, `${fill} ${theme}: overlay vanishes`);
       assert.ok(contrast(textInk(fill, theme), SURFACES[theme]) >= READABLE, `${fill} ${theme}: name vanishes`);
     }
@@ -75,10 +71,8 @@ test("the favicon renderer draws a hex fill, with an outline and painted eyes wh
     for (const eye of eyes) assert.ok(contrast(eye.getAttribute("fill"), colorHex(color)) >= 3, `${color}: eyes contrast`);
     assert.ok(body.getAttribute("stroke"), `${color}: outlined`);
   }
-  // Object icons draw no outline of their own: one that would vanish into a page gets a grown edge.
   for (const color of ["#f9f8fd", "#16141f", "white"]) assert.match(renderBotAvatar({ shape: "object:ghost", color }), /<g filter="url\(#threebot-edge\)">/, color);
   assert.doesNotMatch(renderBotAvatar({ shape: "object:ghost", color: "#3fa7d6" }), /threebot-edge/);
-  // A hex fill reaches object avatars too.
   assert.match(renderBotAvatar({ shape: "object:ghost", color: "#5b2a86" }), /#5b2a86/i);
   assert.notEqual(renderBotAvatar({ shape: "ball", color: "#3fa7d6" }), renderBotAvatar({ shape: "ball", color: "teal" }));
 });

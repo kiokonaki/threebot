@@ -1,5 +1,3 @@
-// Automations post into a Bot's thread as the user, marked only by creationSource "server" and a
-// "From <name>:" prefix. They are briefs for the agent, so they shouldn't read as something you said.
 
 export type AutomatedIssue = { id: string; title: string; level: "critical" | "warning" | "info"; state: string; detail: string };
 export type AutomatedMessage = { from: string; summary: string; issues: AutomatedIssue[]; text: string };
@@ -35,7 +33,6 @@ const firstSentence = (text: string) => {
   return flat.length > 110 ? `${flat.slice(0, 109).trimEnd()}…` : flat;
 };
 
-/** Null for anything that isn't clearly an automation, so your own words stay plain bubbles. */
 export function automatedMessage(item: Record<string, unknown>): AutomatedMessage | null {
   if (item.creationSource !== "server" || item.createdBy === "agent" || item.senderThreadId || typeof item.text !== "string") return null;
   const prefix = PREFIX.exec(item.text);

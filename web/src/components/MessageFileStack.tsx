@@ -75,7 +75,6 @@ function AudioFileCard({ link }: { link: MessageFileLink }) {
   );
 }
 
-/** `onExpand` turns the last tile, under its "+N", into the way to the rest of the row. */
 function MediaTile({ file, overlay, onExpand }: { file: MessageFileLink; overlay: number | null; onExpand?: () => void }) {
   const workspace = useContext(WorkspaceFileContext);
   const name = linkName(file);
@@ -125,7 +124,6 @@ function StackCard({ link }: { link: MessageFileLink }) {
   return <DocumentCard name={linkName(link)} detail={fileTypeLabel(link.path)} kind={fileGlyphKind(link.path)} workspacePath={link.path} onOpen={() => workspace?.openFile(link.path)} />;
 }
 
-/** The file cards of one bot message: every workspace-file link it contains, in order, under the text. */
 export const MessageFileStack = memo(function MessageFileStack({ text }: { text: string }) {
   const workspace = useContext(WorkspaceFileContext);
   const [expanded, setExpanded] = useState(false);

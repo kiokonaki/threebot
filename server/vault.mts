@@ -1,12 +1,3 @@
-// The Vault: logins (and API tokens) and contact info shared by all Bots, encrypted at rest.
-//
-// File format (version 1), JSON:
-//   {"format":"bot-vault","version":1,"cipher":"aes-256-gcm","iv":b64,"tag":b64,"data":b64}
-// `data` decrypts (key = 32 raw bytes in the key file, AAD "bot-vault:v1") to
-//   {"items":[...], "updatedAt": iso}
-// Writes are atomic (temp file + fsync + rename) and serialized.
-//
-// Never log or return passwords from here except through get(id, {reveal:true}) and exportCsv().
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -15,7 +6,6 @@ const FORMAT = "bot-vault";
 const VERSION = 1;
 const AAD = Buffer.from(`${FORMAT}:v${VERSION}`);
 
-// botCanRead: an API token or key the Bots may read (vault_secret_file). Other passwords are only ever typed into pages.
 export const LOGIN_FIELDS = ["title", "website", "websites", "username", "password", "hints", "botCanRead"];
 export const CONTACT_FIELDS = ["title", "label", "name", "email", "emails", "phone", "phones", "street", "apt", "city", "state", "zip", "country", "kind", "hints"];
 const CONTACT_KINDS = ["home", "work", "other"];
@@ -23,21 +13,18 @@ const MAX_FIELD = 4000;
 const MAX_ITEMS = 10000;
 
 export type VaultItemType = "login" | "contact";
-/** A saved item as stored (decrypted). Records written by older versions may lack newer fields. */
 export interface VaultItem {
   id: string;
   type: VaultItemType;
   createdAt?: string;
   updatedAt?: string;
   title?: string;
-  // login
   website?: string;
   websites?: string[];
   username?: string;
   password?: string;
   hints?: string;
   botCanRead?: boolean;
-  // contact
   label?: string;
   name?: string;
   email?: string;
@@ -53,19 +40,16 @@ export interface VaultItem {
   kind?: string;
   [field: string]: unknown;
 }
-/** Item fields as the app, Bots or an import send them (a JSON body); normalize() checks every field it keeps. */
 export type VaultInput = Record<string, any>;
 export interface VaultEnvelope { format: string; version: number; cipher: string; iv: string; tag: string; data: string }
 interface VaultPayload { items?: unknown; updatedAt?: string }
 type RepeatedField = "website" | "email" | "phone";
-/** An item as the app list and Bots see it; logins also carry where they fill and whether a password is saved. */
 export interface RedactedItem extends VaultItem { domain?: string; hasPassword?: boolean }
 
 function httpError(status: number, message: string) {
   return Object.assign(new Error(message), { status });
 }
 
-// ---------- key ----------
 export async function loadOrCreateKey(keyFile: string, { create = true }: { create?: boolean } = {}): Promise<Buffer> {
   try {
     const key = await fs.readFile(keyFile);
@@ -81,13 +65,11 @@ export async function loadOrCreateKey(keyFile: string, { create = true }: { crea
     await fs.writeFile(keyFile, key, { mode: 0o600, flag: "wx" });
     return key;
   } catch (e) {
-    // Another process created it first.
     if ((e as NodeJS.ErrnoException).code === "EEXIST") return loadOrCreateKey(keyFile, { create: false });
     throw e;
   }
 }
 
-// ---------- encryption ----------
 export function encrypt(key: Buffer, payload: unknown): VaultEnvelope {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
@@ -106,7 +88,6 @@ export function decrypt(key: Buffer, envelope: VaultEnvelope | null | undefined)
     const plain = Buffer.concat([decipher.update(Buffer.from(envelope.data, "base64")), decipher.final()]);
     return JSON.parse(plain.toString("utf8"));
   } catch {
-    // Don't echo anything from the plaintext or the key.
     throw httpError(500, "Couldn't decrypt the vault. The key file doesn't match the vault file, or the file is damaged.");
   }
 }
@@ -124,8 +105,6 @@ export async function writeAtomic(file: string, text: string) {
   await fs.rename(tmp, file);
 }
 
-// ---------- sites ----------
-/** "https://www.GitHub.com/login" or "github.com" → URL, or null. */
 export function parseSite(input: unknown): URL | null {
   const s = String(input ?? "").trim();
   if (!s) return null;
@@ -139,18 +118,12 @@ export function parseSite(input: unknown): URL | null {
   }
 }
 
-/** The domain a login fills on: the website's hostname without a leading "www.". */
 export function siteDomain(website: unknown): string {
   const u = parseSite(website);
   if (!u) return "";
   return u.hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
 }
 
-/**
- * Whether a page URL is the login's saved site or one of its subdomains.
- * Lookalikes (google.com.evil.io, accounts-google.com, xn--ggle-…) don't match.
- * A page served over plain http only matches a login saved with an explicit http:// address.
- */
 export function matchesSite(pageUrl: unknown, website: unknown): boolean {
   const domain = siteDomain(website);
   if (!domain) return false;
@@ -166,7 +139,6 @@ export function matchesSite(pageUrl: unknown, website: unknown): boolean {
   return host === domain || host.endsWith(`.${domain}`);
 }
 
-// ---------- items ----------
 function clean(v: unknown, max = MAX_FIELD): string {
   if (v === undefined || v === null) return "";
   return String(v).slice(0, max);
@@ -177,11 +149,9 @@ function normalizeWebsite(w: unknown): string {
   if (!s) return "";
   const u = parseSite(s);
   if (!u) return s;
-  // Keep what the user typed, but give bare domains a scheme.
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
 }
 
-// Ordered values: first is primary. Scalar mirrors preserve existing records and callers.
 const REPEATED = { website: 'websites', email: 'emails', phone: 'phones' } as const;
 export function repeatedValues(item: VaultItem, field: RepeatedField): string[] {
   const values = item[REPEATED[field]];
@@ -197,7 +167,6 @@ function normalizeRepeated(input: VaultInput, out: VaultItem, field: RepeatedFie
     }
     values = input[plural];
   } else {
-    // Older clients update the primary without silently discarding secondary values.
     values = [input[field], ...repeatedValues(out, field).slice(1)];
   }
   out[plural] = [...new Set(values.map(value => field === 'website' ? normalizeWebsite(value) : clean(value).trim()).filter(Boolean))];
@@ -228,14 +197,12 @@ function normalize(input: VaultInput, existing: VaultItem | null = null): VaultI
   return out;
 }
 
-/** What the app list and Bots may see: everything except the password. */
 export function redact(item: VaultItem): RedactedItem {
   if (item.type !== "login") return { ...item };
   const { password, ...rest } = item;
   return { ...rest, domain: siteDomain(item.website), hasPassword: Boolean(password) };
 }
 
-// ---------- CSV export ----------
 function csvCell(v: unknown) {
   const s = String(v ?? "");
   return /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -246,8 +213,6 @@ export function toCsv(rows: unknown[][]) {
 export const LOGIN_CSV_HEADER = ["name", "url", "username", "password", "note"];
 export const CONTACT_CSV_HEADER = ["label", "name", "email", "phone", "street", "apt", "city", "state", "zip", "country", "kind", "note"];
 
-// ---------- the store ----------
-/** What a mutation hands back: the next item list and the caller's result. */
 type Mutation<T> = { next: VaultItem[]; result: T };
 
 export type Vault = ReturnType<typeof createVault>;
@@ -264,7 +229,6 @@ export function createVault({ file, keyFile }: { file: string; keyFile: string }
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
-    // A new key is only made for a new vault; an existing vault without its key stays locked.
     key ??= await loadOrCreateKey(keyFile, { create: raw === null });
     if (raw === null) {
       items = [];
@@ -282,13 +246,11 @@ export function createVault({ file, keyFile }: { file: string; keyFile: string }
   }
 
   async function save(next: VaultItem[]) {
-    // load() always runs first (in mutate), so the key is set.
     const envelope = encrypt(key!, { items: next, updatedAt: new Date().toISOString() });
     await writeAtomic(file, JSON.stringify(envelope) + "\n");
     items = next;
   }
 
-  /** Runs fn(items) → next items under a lock and persists the result. */
   function mutate<T>(fn: (items: VaultItem[]) => Mutation<T>): Promise<T> {
     const run = queue.then(async () => {
       const current = await load();
@@ -312,7 +274,6 @@ export function createVault({ file, keyFile }: { file: string; keyFile: string }
     async list() {
       return (await load()).map(redact);
     },
-    /** The full item; the password only with reveal. */
     async get(id: string, { reveal = false }: { reveal?: boolean } = {}): Promise<VaultItem | null> {
       const item = await find(id);
       if (!item) return null;
@@ -340,10 +301,6 @@ export function createVault({ file, keyFile }: { file: string; keyFile: string }
         return { next, result: { ok: true } };
       });
     },
-    /**
-     * Saves a login a Bot collected with T3's secure card. A login with the same domain and username
-     * is updated instead of duplicated.
-     */
     saveLogin(input?: VaultInput | null) {
       return mutate((all) => {
         const item = normalize({ ...(input ?? {}), type: "login" });
@@ -351,16 +308,11 @@ export function createVault({ file, keyFile }: { file: string; keyFile: string }
         const i = all.findIndex((x) => x.type === "login" && domain && repeatedValues(x, "website").some(site => siteDomain(site) === domain) && (x.username ?? "") === (item.username ?? ""));
         if (i === -1) return { next: [...all, item], result: { item: redact(item), updated: false } };
         const patch: VaultInput = { ...input, ...("title" in (input ?? {}) ? {} : { title: all[i].title }) };
-        // A password refresh through any already-saved site keeps the site's order.
         if (!("websites" in patch) && repeatedValues(all[i], "website").some(site => siteDomain(site) === domain)) delete patch.website;
         all[i] = normalize(patch, all[i]);
         return { next: all, result: { item: redact(all[i]), updated: true } };
       });
     },
-    /**
-     * Adds imported items. A login with the same domain and username as a saved one updates it
-     * (password and hints); an identical one is skipped.
-     */
     importItems(list: unknown) {
       if (!Array.isArray(list)) throw httpError(400, "items must be a list");
       return mutate((all) => {
@@ -398,7 +350,6 @@ export function createVault({ file, keyFile }: { file: string; keyFile: string }
         return { next: all, result: { added, updated, skipped } };
       });
     },
-    /** CSV with passwords: logins in Chrome's format, or contact info in the Bot format. */
     async exportCsv(type = "login") {
       const all = await load();
       if (type === "contact") {

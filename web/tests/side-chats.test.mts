@@ -24,7 +24,6 @@ const bundle = await buildOnce({
 });
 const entry = entryChunk(bundle);
 assert.ok(entry, "test bundle has an entry point");
-// Server-side stand-ins: the side-chat code reads only these members of the browser globals.
 globalThis.localStorage = { getItem: () => null, setItem: () => {} } as Partial<Storage> as Storage;
 globalThis.window ??= { setTimeout, clearTimeout } as Partial<typeof globalThis.window> as typeof globalThis.window;
 const app = await import(`data:text/javascript;base64,${Buffer.from(entry.code).toString("base64")}`);

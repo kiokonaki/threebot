@@ -77,7 +77,7 @@ test('browser observer subscribes before listing and replays an event that overt
   rpc.subscriptions[0].receive(event('opened', 2));
   assert.deepEqual(states.at(-1).index.tabs.map(tab => tab.tabId), ['new']);
   rpc.subscriptions[0].receive(event('opened', 99, { threadId: 'another-bot', snapshot: session('foreign', { threadId: 'another-bot' }) }));
-  assert.equal(rpc.requests.length, 1); // No poll or hidden open/status mutation.
+  assert.equal(rpc.requests.length, 1);
 });
 
 test('reconnect cancels the old stream, ignores old responses, and accepts a reset revision', async () => {
@@ -170,7 +170,7 @@ test('overlay watching, profile-aware takeover, tab switch and return without he
   assert.equal(new URL(socket.url).searchParams.get('interactive'), 'false'); assert.deepEqual(socket.messages, []);
   await settle(() => socket.receive({ type: 'control', controller: 'unclaimed', canOperate: false }));
   const button = text => [...host.querySelectorAll('button')].find(button => button.textContent === text);
-  assert.equal(button('Take control').disabled, false); // Read-only viewer is not a token capability probe.
+  assert.equal(button('Take control').disabled, false);
   await settle(() => button('Take control').click()); socket = sockets.at(-1);
   await settle(() => socket.receive({ type: 'control', controller: 'agent', canOperate: true }));
   assert.deepEqual(socket.messages, [{ type: 'takeControl' }]); assert.match(host.textContent, /Requesting control/);

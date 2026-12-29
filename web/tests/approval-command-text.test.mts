@@ -25,7 +25,6 @@ const ctx = { bot: { name: "Strategy", workspaceRoot: "/w" }, botsByThread: new 
 const base = { threadId: "t", runId: "r", status: "completed", startedAt: "2026-11-20T09:12:49.000Z", completedAt: null, updatedAt: "2026-11-20T09:12:49.000Z", parentItemId: null };
 const curl = 'curl -sS --max-time 8 "https://hn.algolia.com/api/v1/search?query=forward+deployed+engineer&tags=story&hitsPerPage=5" | head -c 500';
 
-// The shapes T3 stores for an Antigravity shell call and its approval (one native tool call ID).
 const command = (nativeId: string, input: string, title = "Ran command") => ({ ...base, id: `cmd-${nativeId}`, ordinal: 1, type: "command_execution", title, input, nativeItemRef: { driver: "antigravity", nativeId, strength: "strong" } });
 const approval = (nativeId: string, prompt: string | undefined, requestKind = "command") => ({ ...base, id: `approval-${nativeId}`, ordinal: 2, type: "approval_request", title: null, status: "waiting", requestId: `req-${nativeId}`, requestKind, ...(prompt === undefined ? {} : { prompt }), nativeItemRef: { driver: "antigravity", nativeId, strength: "weak" } });
 const card = (items: unknown[]) => buildEntries(items, ctx).find((e: { kind: string }) => e.kind === "approval").item;

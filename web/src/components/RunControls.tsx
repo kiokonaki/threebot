@@ -7,20 +7,17 @@ import { requestStatus } from "../lib/runtimeRequests";
 import { threadTarget } from "../lib/t3";
 import type { Bot, ThreadShell, TurnItem } from "../lib/types";
 
-/** Questions and sign-in refreshes stay in the child; everything else is an approval. */
 export function asksForApproval(thread: ThreadShell) {
   const kind = thread.pendingRuntimeRequest?.kind;
   return !!kind && kind !== "user_input" && kind !== "auth_refresh";
 }
 
-/** Direct children (subagents and delegated threads) waiting on an approval. Side chats have their own sheet. */
 export function childrenAwaitingApproval(threads: Record<string, ThreadShell>, parentThreadId: string) {
   return Object.values(threads)
     .filter((t) => t.lineage?.parentThreadId === parentThreadId && t.lineage.sideChat !== true && !t.archivedAt && asksForApproval(t))
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-/** A child's approval, answered from the parent conversation. */
 export function ChildApprovals({ bot, threadId }: { bot: Bot; threadId: string }) {
   const threads = useApp((s) => s.threads);
   const children = useMemo(() => childrenAwaitingApproval(threads, threadId), [threads, threadId]);
@@ -46,7 +43,6 @@ function ChildApproval({ bot, child }: { bot: Bot; child: ThreadShell }) {
   </div>;
 }
 
-/** The latest Stop the agent didn't confirm, while its run is still going. */
 export function unresponsiveStop(items: TurnItem[], runs: Record<string, { status: string } | undefined>) {
   const stop = items
     .filter((item) => item.type === "run_interrupt_request" && typeof item.unresponsiveAt === "string" && item.runId)

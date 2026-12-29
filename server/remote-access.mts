@@ -1,9 +1,3 @@
-// One-click ways to reach Threebot from a phone, modelled on T3 Code's:
-// - Tailscale: `tailscale serve` on a free HTTPS port, in front of a loopback-only listener that
-//   trusts the signed-in Tailscale user. Private to your tailnet.
-// - Cloudflare: a quick tunnel (`cloudflared tunnel --url`), a public https://*.trycloudflare.com
-//   link with no account. Public, so it only starts once the app has a password.
-// Choices persist in access.json and are applied again when the gateway starts.
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual, type BinaryLike } from "node:crypto";
 import { spawn, type SpawnOptionsWithStdioTuple, type StdioNull, type StdioPipe } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -12,14 +6,10 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { run, type FetchBytes, type RunError } from "./release.mts";
 
-// scrypt's overloads leave promisify without a result type; this is the three-argument form used here.
 const scrypt = promisify(scryptCb) as (password: BinaryLike, salt: BinaryLike, keylen: number) => Promise<Buffer>;
 
-// ---------- the saved choices ----------
 
-/** A saved password: its scrypt hash and salt. */
 export interface StoredPassword { salt: string; hash: string; setAt: string }
-/** What access.json holds. An enabled Tailscale route always has its ports and users saved with it. */
 export interface AccessState {
   password?: StoredPassword;
   tailscale?:
@@ -60,12 +50,10 @@ export async function verifyPassword(password: unknown, stored: StoredPassword |
   return timingSafeEqual(actual, expected);
 }
 
-// A folder Node's permission model (or the OS) won't let us read counts as "not there".
 function exists(file: string) {
   try { return existsSync(file); } catch { return false; }
 }
 
-// ---------- Tailscale ----------
 
 const TAILSCALE_APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 export function findOnPath(name: string, pathEnv: string = process.env.PATH ?? ""): string | null {
@@ -82,7 +70,6 @@ export function findTailscale(env: NodeJS.ProcessEnv = process.env): string | nu
   return env.TAILSCALE_PATH || findOnPath("tailscale", env.PATH) || (process.platform === "darwin" && exists(TAILSCALE_APP) ? TAILSCALE_APP : null);
 }
 
-/** The fields of `tailscale status --json` this file reads. */
 export interface TailscaleStatusJson {
   BackendState?: string;
   AuthURL?: string;
@@ -90,7 +77,6 @@ export interface TailscaleStatusJson {
   User?: Record<string, { LoginName?: string }>;
   CertDomains?: string[];
 }
-/** What `tailscale status --json` says, reduced to what the setup needs. */
 export function parseTailscaleStatus(json: string | TailscaleStatusJson) {
   const s: TailscaleStatusJson = typeof json === "string" ? JSON.parse(json) : json;
   const self: NonNullable<TailscaleStatusJson["Self"]> = s.Self ?? {};
@@ -103,22 +89,18 @@ export function parseTailscaleStatus(json: string | TailscaleStatusJson) {
     needsLogin: state === "NeedsLogin" || state === "NoState",
     authUrl: s.AuthURL || null,
     dnsName: String(self.DNSName ?? "").replace(/\.$/, "") || null,
-    // Serve needs HTTPS certificates turned on for the tailnet.
     https: caps.includes("https") || (s.CertDomains ?? []).length > 0,
     login: user?.LoginName ?? null,
   };
 }
 
-/** What `tailscale status` tells the app: parseTailscaleStatus's facts, once Tailscale is installed and answers. */
 export type TailscaleStatus = { installed: boolean; error?: string } & Partial<ReturnType<typeof parseTailscaleStatus>>;
-/** The fields of `tailscale serve status --json` this file reads. */
 export interface ServeConfig {
   TCP?: Record<string, unknown>;
   Web?: Record<string, { Handlers?: Record<string, { Proxy?: string } | null> } | null>;
 }
 
 const WEB_PORTS = [443, 8443, 8444, 8445, 9443];
-/** An HTTPS port already serving our listener, or the first one nothing else uses. */
 export function pickServePort(serveJson: ServeConfig | null | undefined, localUrl: string): { port: number; ours: boolean } | null {
   const web = (serveJson ?? {}).Web ?? {};
   const used = new Set(Object.keys((serveJson ?? {}).TCP ?? {}).map(Number));
@@ -138,7 +120,6 @@ export function serveOwner(serveJson: ServeConfig | null | undefined, port: numb
 }
 export const tailnetUrl = (dnsName: string, port: number) => `https://${dnsName}${Number(port) === 443 ? "" : `:${port}`}`;
 
-/** What the gateway uses of createTailscale (tests stand in for it). */
 export interface TailscaleControl {
   status(): Promise<TailscaleStatus>;
   serveConfig(): Promise<ServeConfig>;
@@ -147,9 +128,7 @@ export interface TailscaleControl {
 }
 
 export function createTailscale({ bin = findTailscale(), exec = run }: { bin?: string | null; exec?: typeof run } = {}) {
-  // The macOS app's binary only acts as the CLI when SHLVL says a shell started it; services have none.
   const env = { ...process.env, SHLVL: process.env.SHLVL || "1" };
-  // Only status() checks for a missing binary; elsewhere spawn rejects, as it always has.
   const ts = (args: string[], timeout = 10000) => exec(bin as string, args, { timeout, env });
   return {
     bin,
@@ -157,7 +136,6 @@ export function createTailscale({ bin = findTailscale(), exec = run }: { bin?: s
       if (!bin) return { installed: false };
       try { return { installed: true, ...parseTailscaleStatus(await ts(["status", "--json"], 5000)) }; }
       catch (error) {
-        // `status --json` exits non-zero while logged out; it still prints the state.
         if ((error as RunError).stdout) { try { return { installed: true, ...parseTailscaleStatus((error as RunError).stdout!) }; } catch {} }
         return { installed: true, running: false, state: "NotRunning", error: String((error as RunError).stderr || (error as RunError).message).trim().slice(0, 300) };
       }
@@ -170,9 +148,7 @@ export function createTailscale({ bin = findTailscale(), exec = run }: { bin?: s
   };
 }
 
-// ---------- Cloudflare quick tunnels ----------
 
-// The same pinned cloudflared and checksums T3 Code downloads.
 export const CLOUDFLARED_VERSION = "2026.10.4";
 const CF = `https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}`;
 export const CLOUDFLARED_ASSETS: Record<string, { url: string; sha256: string; archive: "tgz" | "binary" } | undefined> = {
@@ -212,7 +188,6 @@ export async function installCloudflared(home: string, { fetchImpl = fetch, plat
   return target;
 }
 
-/** The part of cloudflared's child process this file uses (tests hand in an EventEmitter). */
 export interface TunnelChild {
   stdout: { on(event: "data", listener: (chunk: Buffer | string) => void): unknown };
   stderr: { on(event: "data", listener: (chunk: Buffer | string) => void): unknown };
@@ -225,11 +200,6 @@ type TunnelSpawn = (command: string, args: string[], options: SpawnOptionsWithSt
 
 const QUICK_URL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
 const REGISTERED = /Registered tunnel connection/;
-/**
- * Start a quick tunnel to localUrl. Resolves once cloudflared has a link and a registered edge
- * connection: it prints the link first, and the link doesn't work until a connection is up.
- * HTTP/2 like T3 Code's tunnels, because many networks block QUIC on port 7844.
- */
 export function startQuickTunnel({ bin, localUrl, spawnImpl = spawn, timeoutMs = 60000, onExit = () => {} }: { bin: string; localUrl: string; spawnImpl?: TunnelSpawn; timeoutMs?: number; onExit?: (code: number | null) => void }): Promise<QuickTunnel> {
   return new Promise((resolve, reject) => {
     const child = spawnImpl(bin, ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", localUrl], { stdio: ["ignore", "pipe", "pipe"] });
@@ -252,12 +222,7 @@ export function startQuickTunnel({ bin, localUrl, spawnImpl = spawn, timeoutMs =
   });
 }
 
-// ---------- the gateway's side ----------
 
-/**
- * Apply and report remote access. The gateway passes in how to open and close its loopback
- * Tailscale listener, so this module never touches the HTTP server itself.
- */
 export function createRemoteAccess({ store, home, localPort, urlFile = null, exposure, envPassword = "", envTailnet = false, openTailnet, closeTailnet, tailscale = createTailscale(), tunnelBin = () => findCloudflared(home), installTunnelBin = () => installCloudflared(home), startTunnel = startQuickTunnel, log = console }: {
   store: AccessStore;
   home: string;
@@ -276,7 +241,6 @@ export function createRemoteAccess({ store, home, localPort, urlFile = null, exp
 }) {
   let tunnel: { url: string; stop: () => unknown } | null = null;
   let tunnelError: string | null = null;
-  // One change at a time: two quick clicks must not start two tunnels, or drop the password mid-start.
   let queue: Promise<unknown> = Promise.resolve();
   const serial = <A extends unknown[], R>(fn: (...args: A) => Promise<R>) => (...args: A): Promise<R> => { const run = queue.then(() => fn(...args)); queue = run.catch(() => {}); return run; };
   const tailnetPort = () => exposure.tailnetPort || localPort + 1;
@@ -346,7 +310,6 @@ export function createRemoteAccess({ store, home, localPort, urlFile = null, exp
       bin,
       localUrl: `http://127.0.0.1:${localPort}`,
       onExit: (code) => {
-        // Turning it off stops cloudflared too; only an exit nobody asked for is an error.
         if (tunnel !== started) return;
         tunnel = null;
         if (urlFile) fs.rm(urlFile, { force: true }).catch(() => {});
@@ -356,7 +319,6 @@ export function createRemoteAccess({ store, home, localPort, urlFile = null, exp
     });
     tunnel = started;
     await store.update({ tunnel: { enabled: true } });
-    // `threebot tunnel status` reads the link from here.
     if (urlFile) await fs.writeFile(urlFile, tunnel.url + "\n");
     log.log?.(`cloudflare tunnel at ${tunnel.url}`);
     return { url: tunnel.url };
@@ -370,7 +332,6 @@ export function createRemoteAccess({ store, home, localPort, urlFile = null, exp
     await store.update({ tunnel: { enabled: false } });
   }
 
-  /** On start: bring back what was on. A failure is logged and shown in Settings, never fatal. */
   async function boot() {
     const saved = await store.read();
     if (saved.tailscale?.enabled && !envTailnet) {

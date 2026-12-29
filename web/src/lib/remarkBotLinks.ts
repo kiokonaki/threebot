@@ -1,6 +1,5 @@
 import type { Link, Nodes, PhrasingContent, Root, Text } from "mdast";
 
-/** Turn explicit Bot references into links without touching code, existing links, or ordinary prose. */
 export function remarkBotLinks(options: { bots: { slug: string; name: string }[] }) {
   const bots = [...options.bots].sort((a, b) => b.name.length - a.name.length);
   const split = (node: Text): PhrasingContent[] => {

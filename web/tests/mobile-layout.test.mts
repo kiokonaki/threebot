@@ -10,8 +10,6 @@ import postcss, { type Declaration, type Rule } from "postcss";
 import { buildOnce, domWindow, entryChunk, isModule } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// DOM lifecycle and CSS conditions/declarations only: happy-dom does not prove
-// browser geometry, scrolling, safe areas, or software keyboard behavior.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel {
   constructor() { super(); channels.push(this); }
@@ -24,15 +22,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.getComputedStyle = window.getComputedStyle.bind(window);
 const nativeMatchMedia = window.matchMedia.bind(window);
 let pointer = "coarse";
-// Supply pointer input and comma-query OR missing from happy-dom; use its width
-// matcher against the actual production conditions rather than duplicate limits.
 function matches(query) {
   return query.split(",").some((condition) => nativeMatchMedia(condition
     .replace(/\(not \(pointer: coarse\)\)/g, pointer !== "coarse" ? "(min-width: 0px)" : "(width < 0px)")
     .replace(/\(pointer: (coarse|fine|none)\)/g, (_, value) => value === pointer ? "(min-width: 0px)" : "(width < 0px)")
   ).matches);
 }
-// A MediaQueryList stand-in that the test can flip as the viewport changes.
 type MediaChange = { matches: boolean; media: string };
 type FakeMediaList = {
   media: string; matches: boolean; listeners: Set<(event: MediaChange) => void>;
@@ -86,8 +81,6 @@ const { createElement: h, act, createRoot, Shell, useNarrow, MOBILE_LAYOUT_QUERY
 const sheets = await Promise.all(["index.css", "mobile-chat.css", "mobile-settings.css"].map(async (name) => ({
   name, css: postcss.parse(await readFile(join(src, name), "utf8")),
 })));
-// Select source branches explicitly; don't imply happy-dom parses these queries
-// or lays out the result as a browser does.
 function stylesForViewport() {
   const style = document.createElement("style");
   style.textContent = sheets.map(({ css }) => {
@@ -240,7 +233,6 @@ test("coarse landscape retains content scrolling and bounded Settings/dialog dec
   }
   assert.equal(computed("pre code").whiteSpace, "pre");
   assert.equal(computed(".settings-modal").position, "static"); assert.equal(computed(".settings-modal").maxHeight, "100%");
-  // happy-dom cannot compute dvh; inspect that declaration directly.
   const backdrop = sheets.find(({ name }) => name === "mobile-settings.css").css.nodes.find((rule): rule is Rule => rule.type === "rule" && rule.selector === ".bot-modal-backdrop");
   assert.equal(backdrop.nodes.find((declaration): declaration is Declaration => declaration.type === "decl" && declaration.prop === "height").value, "100dvh");
   assert.equal(computed(".settings-modal").maxWidth, "100%");

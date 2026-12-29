@@ -1,4 +1,3 @@
-// Settings → Machines: every machine T3 links, whether it's awake, and where Bots do coding work.
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { Laptop, Server } from "lucide-react";
@@ -29,12 +28,10 @@ const ROUTE: Record<Machine["route"], string> = {
   none: "Link it again in T3 Code",
 };
 
-/** A machine select for "Where coding work runs": this machine, or one T3 links. */
 export function MachineSelect({ label, value, onChange, machines, allowEmpty }: {
   label: string; value: CodingMachine | null; onChange: (machine: CodingMachine | null) => void; machines: Machine[]; allowEmpty?: string;
 }) {
   const options: CodingMachine[] = [LOCAL, ...machines.filter((m) => !m.local).map((m) => ({ environmentId: m.environmentId, label: m.label }))];
-  // A saved machine T3 no longer lists stays selectable, so the setting isn't lost without a word.
   if (value && !options.some((o) => o.environmentId === value.environmentId)) options.push({ ...value, label: `${value.label} (not linked)` });
   return <select aria-label={label} value={value?.environmentId ?? ""} onChange={(e) => onChange(options.find((o) => o.environmentId === e.target.value) ?? null)}
     className="h-8 max-w-48 rounded-lg border border-line bg-elevated px-2 text-[13px] outline-none">
@@ -43,7 +40,6 @@ export function MachineSelect({ label, value, onChange, machines, allowEmpty }: 
   </select>;
 }
 
-/** Preferred machine, and where work goes while it's away. `inherit` adds "use the default" (per Bot). */
 export function CodingWorkRows({ value, onChange, machines, inherit }: { value: CodingWork | null; onChange: (work: CodingWork | null) => void; machines: Machine[]; inherit?: string }) {
   const custom = !inherit || value !== null;
   const preferred = custom ? value?.preferred ?? LOCAL : null;

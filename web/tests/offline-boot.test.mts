@@ -22,7 +22,6 @@ t3.onReconnect = () => () => {};
 t3.connect = () => {};
 t3.stream = (tag, payload, receive) => { streams.set(tag, receive); return { cancel() {}, done: new Promise(() => {}), live: () => false }; };
 t3.call = async () => ({ providers: [] });
-// A device with no route to the gateway: the fetch itself fails, which is not the same as a refused sign-in.
 api.session = async () => { throw new TypeError('Failed to fetch'); };
 api.config = async () => { throw new TypeError('Failed to fetch'); };
 api.settings = async () => { throw new TypeError('Failed to fetch'); };
@@ -60,15 +59,12 @@ test('with a copy on the device, an unreachable gateway opens the app instead of
   const data = useApp.getState().threadData['thread-alpha'];
   assert.equal(data?.stale, true);
   assert.equal(data?.items.m1?.text, 'from before the flight', 'the Bot shows its last copy, not a spinner');
-  // The gateway comes back: the socket opening is what ends "offline", not a timer.
   stateListener('open');
   assert.equal(useApp.getState().offline, false);
   assert.equal(useApp.getState().threadData['thread-alpha']?.stale, true, 'the rows stay stale until a snapshot says otherwise');
 });
 
 test('a socket that stayed open does not leave the app offline when the radio returns', () => {
-  // The browser fired "offline" (a captive portal, a network switch) but the socket never closed:
-  // no "open" event will come, so the "online" event has to clear the claim itself.
   useApp.setState({ offline: true, connection: 'open' });
   listeners.get('online')?.(new Event('online'));
   assert.equal(useApp.getState().offline, false);

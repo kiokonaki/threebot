@@ -13,8 +13,6 @@ export function avatarImageFile(image: unknown) {
   return match ? `.bot/avatar-images/${match[1]}.png` : null;
 }
 
-/** Decode the bytes, constrain decoded pixels, and re-encode a static PNG.
- * No user metadata, SVG, animation, filename, or executable payload is served. */
 export async function decodeAvatarImage(value: unknown) {
   if (typeof value !== 'string') throw fail('That image could not be loaded');
   const match = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
@@ -45,14 +43,12 @@ export async function storeAvatarImage({ workspaceRoot, slug }: { workspaceRoot:
 export async function readAvatarImage(bot: { workspaceRoot: string }, image: unknown) {
   const relative = avatarImageFile(image);
   if (!relative) throw fail('not found', 404);
-  // Only the Bot's own folder: a symlinked `.bot` or `avatar-images` must not lead anywhere else.
   const root = await realpath(bot.workspaceRoot);
   const file = path.join(root, relative);
   const inside = async () => await realpath(file) === file;
   if (!await inside()) throw fail('not found', 404);
   const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    // Checked again on what was opened: a folder swapped for a symlink in between is refused.
     const info = await handle.stat();
     const there = await stat(file);
     if (!await inside() || info.ino !== there.ino || info.dev !== there.dev) throw fail('not found', 404);
@@ -68,8 +64,6 @@ export async function readAvatarImage(bot: { workspaceRoot: string }, image: unk
   } finally { await handle.close(); }
 }
 
-/** Only the gateway may mint image references. Existing URLs can be retained,
- * but a client cannot point a Bot at an arbitrary file or another Bot's image. */
 export async function avatarImagePatch<T extends { avatarImage?: unknown; [key: string]: unknown }>(bot: { workspaceRoot: string; slug: string; avatarImage?: unknown }, patch: T): Promise<T> {
   if (!Object.hasOwn(patch, 'avatarImage') || patch.avatarImage === bot.avatarImage) return patch;
   return { ...patch, avatarImage: patch.avatarImage === null ? null : await storeAvatarImage(bot, await decodeAvatarImage(patch.avatarImage)) };

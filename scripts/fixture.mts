@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Real built frontend + real gateway, with disposable state and a separate fake T3.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import type { ChildProcess, ChildProcessByStdio } from 'node:child_process';
@@ -22,11 +21,8 @@ import { startFakeExecutor } from './fixture-executor.mts';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const serverDir = path.join(repo, 'server');
 const staticDir = path.join(repo, 'web', 'dist');
-// The version the gateway reports (package.json), for the release-notes scenario's releases.
 const packageVersion: string = JSON.parse(readFileSync(path.join(repo, 'package.json'), 'utf8')).version;
 
-// Node's permission model forbids fsync even for an allowed FileHandle. On macOS,
-// enforce paths in the OS instead so the real Vault's atomic writes stay intact.
 function macSandboxProfile(root: string, git: string | null = null) {
   const executable = realpathSync(process.execPath);
   const runtimeReads = [path.resolve(path.dirname(executable), '../lib')];
@@ -34,7 +30,6 @@ function macSandboxProfile(root: string, git: string | null = null) {
     const cellar = binary.match(/^(.*\/Cellar)\//)?.[1];
     if (cellar) runtimeReads.push(cellar, path.join(path.dirname(cellar), 'opt'));
   }
-  // The adopt scenario's gateway runs git (and only git) on the fixture's own repo.
   if (git) runtimeReads.push(path.resolve(path.dirname(git), '..'));
   const subpaths = [root, serverDir, staticDir, '/System', '/usr/lib', ...runtimeReads];
   return `(version 1)
@@ -53,8 +48,6 @@ ${git ? '' : '(deny process-fork)\n'}(deny process-exec)
 (allow network-outbound (remote ip "localhost:*"))`;
 }
 
-// An allowlist, never {...process.env}: ignore production URLs, tokens, NODE_OPTIONS,
-// proxy settings, CF Access, executors, T3_CLI, and the user's actual HOME.
 export function gatewayInvocation(root: string, port: number, t3Port: number, executorPort?: number, { git = false, releases = false }: { git?: boolean; releases?: boolean } = {}) {
   if (executorPort !== undefined && (!Number.isInteger(executorPort) || executorPort < 1 || executorPort > 65535)) throw new Error('Invalid local Executor fixture port');
   if (!process.allowedNodeEnvironmentFlags.has('--permission')) throw new Error('Use Node >= 22.13 with --permission support.');
@@ -72,7 +65,6 @@ export function gatewayInvocation(root: string, port: number, t3Port: number, ex
     env: {
       PATH: [path.dirname(process.execPath), ...(gitBinary ? [path.dirname(gitBinary)] : [])].join(path.delimiter),
       ...(gitBinary ? { GIT_CONFIG_NOSYSTEM: '1', XDG_CONFIG_HOME: path.join(root, 'home', '.config') } : {}),
-      // os.homedir() reads USERPROFILE on Windows, HOME elsewhere.
       HOME: path.join(root, 'home'), USERPROFILE: path.join(root, 'home'), CODEX_HOME: path.join(root, 'codex'),
       TMPDIR: path.join(root, 'tmp'), TMP: path.join(root, 'tmp'), TEMP: path.join(root, 'tmp'),
       OPENSSL_CONF: path.join(root, 'tmp', 'openssl.cnf'),
@@ -82,11 +74,8 @@ export function gatewayInvocation(root: string, port: number, t3Port: number, ex
       T3_TOKEN_FILE: path.join(root, 'unused-token'), T3_SECRETS_DIR: path.join(root, 'secrets'),
       VAULT_FILE: path.join(root, 'vault', 'vault.enc'), VAULT_KEY_FILE: path.join(root, 'vault', 'vault-key'),
       BOT_MCP_URL: `http://127.0.0.1:${port}/mcp/bot`,
-      // Never send a fixture's usage-stats ping to the real collector (port 9 is discard; the send just fails).
       THREEBOT_TELEMETRY_URL: 'http://127.0.0.1:9/v1/ping',
-      // Look at linked machines every second, so an outage shows within a test's time.
       THREEBOT_MACHINE_POLL_MS: '1000',
-      // The release-notes scenario's fake releases, from the fake T3; otherwise GitHub's real list.
       ...(releases ? { THREEBOT_RELEASES_URL: `http://127.0.0.1:${t3Port}/fixture/releases?current=${encodeURIComponent(packageVersion)}` } : {}),
       ...(executorPort === undefined ? {} : { EXECUTOR_BACKEND: 'self-hosted', EXECUTOR_URL: `http://127.0.0.1:${executorPort}`,
         EXECUTOR_PUBLIC_URL: `http://127.0.0.1:${executorPort}`, EXECUTOR_ORG: 'fixture', EXECUTOR_TOKEN: 'fixture-only' }),
@@ -94,10 +83,8 @@ export function gatewayInvocation(root: string, port: number, t3Port: number, ex
   };
 }
 
-/** The real path of this machine's git, for the adopt scenario; the test process runs it too. */
 function findGit() {
   for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
-    // Windows ships git as git.exe; every other platform calls it git.
     for (const name of process.platform === 'win32' ? ['git.exe', 'git'] : ['git']) {
       const candidate = path.join(dir, name);
       if (existsSync(candidate)) return realpathSync(candidate);
@@ -106,7 +93,6 @@ function findGit() {
   throw new Error('The adopt scenario needs git on PATH.');
 }
 export const ADOPT_REPO = path.join('projects', 'sample-app');
-/** A disposable git repo with its own tracked CLAUDE.md, AGENTS.md and .gitignore, committed and clean. */
 async function seedRepo(root: string) {
   const dir = path.join(root, ADOPT_REPO);
   await mkdir(dir, { recursive: true });
@@ -139,7 +125,6 @@ async function seed(root: string, scenario = 'basic') {
     : { userName: 'Sample User', theme: scenario === 'activity' ? 'system' : 'light', timezone: 'UTC', defaultModel: MODEL };
   await writeFile(path.join(root, 'bots/.botapp/settings.json'), JSON.stringify(settings) + '\n');
   if (scenario === 'adopt') await seedRepo(root);
-  // The notice an automatic update leaves: the app shows "Updated to v…" once.
   if (scenario === 'release-notes') await writeFile(path.join(root, 'bots/.botapp/auto-update.json'), JSON.stringify({ auto: true, notice: { kind: 'updated', version: packageVersion,
     from: fixtureReleases(packageVersion).previous, url: `https://github.com/RokaSwK/threebot/releases/tag/v${packageVersion}`, at: new Date().toISOString() } }) + '\n');
 }
@@ -243,7 +228,6 @@ export async function createFixture({ port = 0, scenario = 'basic', links }: { p
 
 type Fixture = Awaited<ReturnType<typeof createFixture>>;
 
-// API smoke evidence only. Confirm/Cancel gestures and mobile layout require root's UI check.
 export async function smokeFixture(fixture: Fixture) {
   const main = async () => (await fixture.request('/api/bots')).body.bots.filter((bot: { primary: boolean }) => bot.primary).map((bot: { slug: string }) => bot.slug);
   const page = await fetch(fixture.url);
@@ -251,7 +235,6 @@ export async function smokeFixture(fixture: Fixture) {
   assert.equal(await page.text(), await readFile(path.join(staticDir, 'index.html'), 'utf8'));
   assert.equal((await fixture.request('/api/session')).body.authenticated, true);
   assert.deepEqual(await main(), ['alpha']);
-  // Read-only candidate browsing must leave the real persisted selection untouched.
   await fixture.request('/api/bots/beta');
   assert.deepEqual(await main(), ['alpha']);
   assert.equal((await fixture.request('/api/main-bot', 'PUT', { slug: 'beta' })).status, 200);
@@ -292,7 +275,6 @@ export async function smokeFixture(fixture: Fixture) {
     const firstChunk = async (tag: string, payload: unknown) => {
       let handle: ReturnType<typeof rpc.stream> | undefined;
       try {
-        // A stream chunk is an untyped RPC frame.
         return await bounded(new Promise<any>((resolve) => { handle = rpc.stream(tag, payload, resolve); }));
       } finally { handle?.cancel(); }
     };

@@ -8,14 +8,12 @@ function normalizePath(path: string): string[] | null {
   return parts;
 }
 
-/** Filesystem paths from RPC are already decoded; percent signs are literal filename characters. */
 export function workspaceFilePath(path: string): string | null {
   if (path.startsWith("/") || /^[a-z][a-z\d+.-]*:/i.test(path) || /[\\\x00-\x1f\x7f]/.test(path)) return null;
   const parts = normalizePath(path);
   return parts?.length ? parts.join("/") : null;
 }
 
-/** Resolve local references without ever treating an HTTP URL as a workspace file. */
 export function workspaceLinkPath(href: string, workspaceRoot: string, fromPath?: string): string | null {
   if (!workspaceRoot.startsWith("/") || workspaceRoot === "/" || /[\\\x00-\x1f\x7f]/.test(href)) return null;
   let source = href;
@@ -26,7 +24,6 @@ export function workspaceLinkPath(href: string, workspaceRoot: string, fromPath?
       source = url.pathname;
     } catch { return null; }
   } else if (/^[a-z][a-z\d+.-]*:/i.test(source) || source.startsWith("//")) return null;
-  // Fragments identify content within the file, never a different resource.
   source = source.split("#", 1)[0];
   if (!source || source.includes("?")) return null;
   try { source = decodeURIComponent(source); } catch { return null; }
@@ -40,7 +37,6 @@ export function workspaceLinkPath(href: string, workspaceRoot: string, fromPath?
     if (!absolute || !root.every((part, index) => part === absolute[index])) return null;
     parts = absolute.slice(root.length);
   } else {
-    // Plain prose, web routes and anchors are not implicit filesystem links.
     if (!source.startsWith("./") && !source.startsWith("../") && !source.startsWith("library/") && !/\.[a-z\d]{1,12}$/i.test(source)) return null;
     const directory = fromPath ? fromPath.split("/").slice(0, -1).join("/") : "";
     parts = normalizePath(`${source.startsWith("library/") ? "" : directory}/${source}`);

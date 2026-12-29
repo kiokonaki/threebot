@@ -1,12 +1,3 @@
-// HTTP routes for rooms. The caller has already checked the user is signed in.
-//   GET    /api/rooms               summaries for the sidebar
-//   POST   /api/rooms               create (2–8 Bots, launches one thread per member)
-//   GET    /api/rooms/:id           the room, its members and the turn index
-//   PATCH  /api/rooms/:id           change settings or membership
-//   DELETE /api/rooms/:id           delete the room and its member threads in T3
-//   POST   /api/rooms/:id/messages  start or queue a turn
-//   POST   /api/rooms/:id/stop      interrupt the members that are answering
-//   POST   /api/rooms/:id/reset     forget the messages and start every Bot a fresh session
 import type { IncomingHttpHeaders } from "node:http";
 import {
   MAX_MESSAGE, RoomsError, validateAttachments, validateMembers, type BotIdentity, type Room, type RoomMember, type RoomsStore,
@@ -14,13 +5,11 @@ import {
 import { launchRoomThread, resolveMemberLaunch, type LaunchDefaults, type RoomBot, type RoomRpc } from "./rooms-threads.mts";
 import type { RoomEngine, RoomMessage } from "./room-turn.mts";
 
-/** A Bot as the room routes need it: identity, the avatar profile, and where its threads live. */
 export type RoomBotView = BotIdentity & {
   label?: string;
   color?: string;
   shape?: string;
   avatarImage?: string | null;
-  /** Used to launch the member's room thread; never sent to the page. */
   projectId?: string | null;
   mainThreadId?: string | null;
   model?: unknown;
@@ -33,7 +22,6 @@ export type MemberView = RoomBotView & {
   model: unknown;
   runtimeMode: string;
   lastTurnAt: string | null;
-  /** A member that left the room: its thread is kept for history, never addressed. */
   removed?: boolean;
 };
 export type RoomView = Omit<Room, "members" | "formerMembers"> & { members: MemberView[]; formerMembers: MemberView[] };
@@ -41,16 +29,9 @@ export type RoomView = Omit<Room, "members" | "formerMembers"> & { members: Memb
 export function createRoomRoutes<Req extends RoomsRequest, Res>({ rooms, engine, rpc, bots, launch, freshContext = async () => true, send, readBody, requireJson, checkOrigin, log = () => {} }: {
   rooms: RoomsStore;
   engine: RoomEngine;
-  /** The same T3 client the engine uses. `dispatch` deletes a room's threads. */
   rpc: RoomRpc & { dispatch(command: object): Promise<unknown> };
-  /** Every Bot the user has, so a member slug has a name and a face. */
   bots: () => Promise<RoomBotView[]>;
-  /** Resolves the launch defaults (`inherit`) from the app settings. */
   launch: () => Promise<LaunchDefaults>;
-  /**
-   * Whether T3 starts a fresh provider session on request (`freshContext`). An older T3 ignores the
-   * flag, so Start over launches new threads there instead.
-   */
   freshContext?: () => Promise<boolean>;
   send: (res: Res, status: number, body: unknown, headers?: Record<string, string>) => void;
   readBody: (req: Req, limit?: number) => Promise<any>;
@@ -60,7 +41,6 @@ export function createRoomRoutes<Req extends RoomsRequest, Res>({ rooms, engine,
 }) {
   const bySlug = async (): Promise<Map<string, RoomBotView>> => new Map((await bots()).map((bot) => [bot.slug, bot]));
 
-  /** A member as the page sees it; the roster is resolved once per request, not once per room. */
   function memberView(member: RoomMember, roster: Map<string, RoomBotView>, removed = false): MemberView {
     const bot = roster.get(member.slug);
     return {
@@ -110,12 +90,9 @@ export function createRoomRoutes<Req extends RoomsRequest, Res>({ rooms, engine,
     };
   }
 
-  /** A new member gets a thread as soon as it is added; a failure leaves it `pending`. */
   async function launchMembers(room: Room, slugs: string[], roster?: Map<string, RoomBotView>): Promise<Room> {
     const known = roster ?? await bySlug();
     const defaults = await launch();
-    // Launches are independent; the store serializes the member writes, so a room with eight
-    // members opens in one launch time instead of eight.
     const results = await Promise.all(slugs.map(async (slug) => {
       const bot = known.get(slug);
       if (!bot) return null;
@@ -134,7 +111,6 @@ export function createRoomRoutes<Req extends RoomsRequest, Res>({ rooms, engine,
     return latest;
   }
 
-  /** Deletes each member thread; a Stop has already run, so no run should be holding them. */
   async function deleteThreads(room: Room): Promise<{ deleted: number; failed: { threadId: string; error: string }[] }> {
     const threadIds = [...new Set([...room.members, ...room.formerMembers].flatMap((member) => (member.threadId ? [member.threadId] : [])))];
     const failed: { threadId: string; error: string }[] = [];
@@ -171,7 +147,6 @@ export function createRoomRoutes<Req extends RoomsRequest, Res>({ rooms, engine,
 
         if (rest === "" || rest === "/") {
           if (method === "GET") {
-            // One roster per request: the sidebar used to reconcile every Bot once per room.
             const roster = await bySlug();
             const list = await rooms.list();
             return send(res, 200, { rooms: await Promise.all(list.map((candidate) => summary(candidate, roster))) }, { "cache-control": "no-store" }), true;
@@ -203,12 +178,8 @@ export function createRoomRoutes<Req extends RoomsRequest, Res>({ rooms, engine,
             return send(res, 200, { room: await view(launched, roster) }, { "cache-control": "no-store" }), true;
           }
           if (method === "DELETE") {
-            // The member threads belong to this room; leaving them behind is the room equivalent of
-            // keeping an orphaned transcript alive in T3. Stop first so no run is holding a thread.
             await engine.stop(id).catch(() => {});
-            // T3 settles a stop asynchronously; deleting a thread in the same tick can be refused.
             await new Promise((resolve) => setTimeout(resolve, 300));
-            // Read again: a member thread may have been launched while the stop settled.
             const threads = await deleteThreads((await rooms.get(id)) ?? room);
             await rooms.remove(id);
             return send(res, 200, { ok: true, threads }), true;
@@ -232,14 +203,9 @@ export function createRoomRoutes<Req extends RoomsRequest, Res>({ rooms, engine,
         }
 
         if (action === "reset" && method === "POST") {
-          // A turn in flight belongs to the conversation being thrown away.
           await engine.stop(id).catch(() => {});
-          // T3 settles a stop asynchronously; the next dispatch must not find a dying run.
           await new Promise((resolve) => setTimeout(resolve, 300));
           if (!(await freshContext().catch(() => false))) {
-            // This T3 cannot start a fresh session in a thread, so the room gets fresh threads. The
-            // old ones belong to the conversation being thrown away: delete them like a room delete
-            // does, or nothing would ever clean them up. Former members keep theirs.
             const current = (await rooms.get(id)) ?? room;
             await deleteThreads({ ...current, formerMembers: [] });
             let relaunched = current;
@@ -247,9 +213,7 @@ export function createRoomRoutes<Req extends RoomsRequest, Res>({ rooms, engine,
             await launchMembers(relaunched, current.members.map((member) => member.slug), roster);
             return send(res, 200, { room: await view(await rooms.clearTurns(id), roster) }, { "cache-control": "no-store" }), true;
           }
-          // The threads stay: their ids are the room's, and a fresh session is what forgets the talk.
           let latest = await rooms.clearTurns(id);
-          // A thread T3 no longer has cannot be freshened, so that member gets a new one.
           const missing: string[] = [];
           for (const member of latest.members) {
             if (!member.threadId) { missing.push(member.slug); continue; }
@@ -258,8 +222,6 @@ export function createRoomRoutes<Req extends RoomsRequest, Res>({ rooms, engine,
           }
           for (const slug of missing) latest = await rooms.setMember(id, slug, { threadId: null, status: "pending" });
           if (missing.length > 0) latest = await launchMembers(latest, missing, roster);
-          // A started-over room picks up the room's current model and each Bot's current mode, the
-          // way relaunching the threads used to. Failures are logged, not fatal: the reset still runs.
           const defaults = await launch();
           for (const member of latest.members) {
             const bot = roster.get(member.slug);
@@ -285,7 +247,6 @@ export function createRoomRoutes<Req extends RoomsRequest, Res>({ rooms, engine,
 
         return send(res, 404, { error: "no such route" }), true;
       } catch (err) {
-        // RoomsError carries its own status; requireJson and the body reader reject with one too.
         const status = typeof (err as { status?: unknown }).status === "number"
           ? (err as { status: number }).status
           : err instanceof RoomsError ? err.status : 500;

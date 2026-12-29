@@ -52,7 +52,6 @@ test("members are 2 to 8, known, and unique by name", () => {
   assert.throws(() => validateMembers(["alpha", "beta", "gamma", "d", "e", "f", "g", "h", "i"], bots), /at most 8/);
   assert.throws(() => validateMembers(["alpha", "ghost"], bots), /unknown Bot/);
   assert.throws(() => validateMembers(["alpha", "alpha"], bots), /at least 2/, "duplicates collapse before the count");
-  // Two Bots with the same name would make @Name ambiguous.
   assert.throws(() => validateMembers(["beta", "beta2"], [...bots, { slug: "beta2", name: "Beta" }]), /unique names/);
 });
 
@@ -154,7 +153,6 @@ test("a rejected update leaves the room as it was", async () => {
   const { file, done } = await dir();
   const rooms = createRooms({ file });
   const room = await rooms.create({ name: "Design", members: validateMembers(["alpha", "beta", "gamma"], bots) });
-  // An invalid setting is refused after the name and members were applied: nothing of it may stick.
   await assert.rejects(rooms.update(room.id, { name: "Renamed", members: ["beta", "gamma"], settings: { mode: "party" } }), RoomsError);
   await rooms.update(room.id, { pinned: true });
   const stored = (await rooms.get(room.id))!;

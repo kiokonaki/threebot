@@ -1,16 +1,9 @@
-// Keeps T3 in step with the Bot folders, without a browser open:
-// - a Bot folder with no projectId (for example a helper Bot another Bot just made)
-//   gets a T3 project and a main thread, and its brief is delivered as its first message;
-// - the T3 project title and favicon follow the profile in bot.json, except for a Bot made from an
-//   existing project, whose project stays as the user named it.
 import { randomUUID } from "node:crypto";
 import { T3Client } from "./t3rpc.mts";
 import { syncBotProject } from "./bot-avatar.mts";
 import type { Bot, BotPatch } from "./main-bot.mts";
 
-/** A project as T3's /api/projects lists it; only the fields used here. */
 type T3Project = { id: string; workspaceRoot?: string; defaultModelSelection?: unknown; [key: string]: unknown };
-/** The global settings the provisioner reads. */
 type ProvisionerSettings = { defaultModel?: unknown; autoReview?: boolean };
 
 const DEFAULT_MODEL = { instanceId: "claudeAgent", model: "claude-opus-5-5", options: [{ id: "effort", value: "medium" }] };
@@ -22,11 +15,6 @@ export type SeedDeps = {
   error?: (message: string) => void;
 };
 
-/**
- * Writes the standing instructions a helper Bot brought in its bot.json, before T3 starts it.
- * A permanent 400 drops the field and lets the Bot start without them. Anything else is
- * "retry": the caller holds the Bot back this tick, so its first session never misses them.
- */
 export async function seedInstructions(bot: Bot, { writeInstructions, saveBot, log = console.log, error = console.error }: SeedDeps): Promise<"none" | "written" | "dropped" | "retry"> {
   const text = typeof bot.instructions === "string" ? bot.instructions : "";
   if (!text.trim() || !writeInstructions) return "none";
@@ -49,7 +37,6 @@ export async function seedInstructions(bot: Bot, { writeInstructions, saveBot, l
 export function startProvisioner({ t3Url, token, listBots, saveBot, getSettings, writeInstructions, intervalMs = 5000 }: {
   t3Url: string; token: string; listBots: () => Promise<Bot[]>; saveBot: (slug: string, patch: BotPatch) => Promise<unknown>;
   getSettings: () => Promise<ProvisionerSettings>; intervalMs?: number;
-  /** Writes a Bot's standing instructions into its AGENTS.md; absent in tests that don't need files. */
   writeInstructions?: (bot: Bot, text: string) => Promise<unknown>;
 }) {
   let client: T3Client | null = null;
@@ -76,15 +63,12 @@ export function startProvisioner({ t3Url, token, listBots, saveBot, getSettings,
       const byId = new Map<string, T3Project>(projects.map((p: T3Project) => [p.id, p]));
       const settings = await getSettings();
       for (const bot of bots) {
-        // One bad Bot (a malformed seed, an unavailable project) must not starve the rest of the roster.
         try {
-          // Seed the standing role before either path can launch a session.
           if (typeof bot.instructions === "string" && bot.instructions.trim() && await seedInstructions(bot, { writeInstructions, saveBot }) === "retry") continue;
           if (!bot.projectId || !byId.has(bot.projectId)) {
             await provision(c, bot, settings, byId);
           } else {
             const p = byId.get(bot.projectId)!;
-            // A project the Bot was made from keeps its own title and icon.
             if (!bot.adopted) await syncBotProject(c, bot, p);
             if (!bot.mainThreadId) await launchMain(c, bot, settings, p.defaultModelSelection);
             else if (bot.pendingBrief) await deliverBrief(c, bot);

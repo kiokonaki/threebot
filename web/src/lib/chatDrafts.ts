@@ -5,7 +5,6 @@ import type { Bot } from "./types";
 
 type DraftAttachment = { state: "uploading" | "ready"; attachment: Attachment };
 type UnsentMessage = { id: string; text: string; attachments: Attachment[]; fresh?: boolean };
-/** `fresh`: the next message starts a fresh session in this thread. */
 type DraftSnapshot = { text: string; attachments: DraftAttachment[]; sending: boolean; failed: UnsentMessage[]; replyTo: string | null; fresh: boolean };
 
 function readText(key: string) {
@@ -13,8 +12,6 @@ function readText(key: string) {
   catch { return ""; }
 }
 
-// Only completed upload metadata survives reload. File bytes and blob URLs are
-// owned by this document and must never be represented as durable attachments.
 function readAttachments(value: unknown): Attachment[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item: unknown) => {
@@ -36,13 +33,12 @@ function readMetadata(key: string): Pick<DraftSnapshot, "attachments" | "failed"
       const attachments = readAttachments(value.attachments).map((attachment): DraftAttachment => ({ state: "ready", attachment }));
       const failed = Array.isArray(value.failed) ? value.failed.flatMap((item: unknown) => { const parsed = unsentMessage(item); return parsed ? [parsed] : []; }) : [];
       const inFlight = "inFlight" in value ? unsentMessage(value.inFlight) : null;
-      // A reload cannot establish delivery. Retain the payload without resending.
       if (inFlight && !failed.some((item) => item.id === inFlight.id)) failed.push(inFlight);
       const retryMessageId = "retryMessageId" in value && typeof value.retryMessageId === "string" ? value.retryMessageId : null;
       const replyTo = "replyTo" in value && typeof value.replyTo === "string" ? value.replyTo : null;
       return { attachments, failed, retryMessageId, replyTo, fresh: "fresh" in value && value.fresh === true };
     }
-  } catch { /* Storage may be unavailable or contain an older/invalid value. */ }
+  } catch {  }
   return { attachments: [], failed: [], retryMessageId: null, replyTo: null, fresh: false };
 }
 
@@ -57,7 +53,6 @@ function previouslyRejected(cause: unknown): boolean {
   return cause._tag === "OrchestratorCommandPreviouslyRejectedError" || (cause._tag === "Fail" && "error" in cause && previouslyRejected(cause.error));
 }
 
-/** One owner per conversation, independent of whichever Composer is mounted. */
 class ChatDraft {
   private snapshot: DraftSnapshot;
   private revision = 0;
@@ -81,7 +76,6 @@ class ChatDraft {
     if (edited) this.revision++;
     this.snapshot = { ...this.snapshot, ...patch };
     try {
-      // Keep the original text keys, including their exact whitespace.
       localStorage.setItem(this.textKey, this.snapshot.text);
       localStorage.setItem(this.metadataKey, JSON.stringify({
         attachments: this.snapshot.attachments.filter((item) => item.state === "ready").map((item) => metadata(item.attachment)),
@@ -91,7 +85,7 @@ class ChatDraft {
         replyTo: this.snapshot.replyTo,
         fresh: this.snapshot.fresh,
       }));
-    } catch { /* Quota/private-mode failures must not destroy the in-memory draft. */ }
+    } catch {  }
     this.listeners.forEach((listener) => listener());
   }
 
@@ -116,8 +110,6 @@ class ChatDraft {
       id: uuid(), name: file.name, mimeType: file.type, sizeBytes: file.size,
       previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
     } satisfies Attachment }));
-    // Reserve the entire selection before awaiting. All callbacks retain this
-    // owner, even if the user navigates or removes a queued file in the meantime.
     this.update({ attachments: [...this.snapshot.attachments, ...selected.map(({ attachment }): DraftAttachment => ({ state: "uploading", attachment }))] }, true);
     for (const { file, attachment } of selected) {
       if (!this.snapshot.attachments.some((item) => item.attachment.id === attachment.id)) continue;
@@ -143,9 +135,7 @@ class ChatDraft {
     const message: UnsentMessage = { id: this.retryMessageId ?? uuid(), text: withReply(text, replyTo), attachments: attachments.map((item) => item.attachment), ...(fresh ? { fresh: true } : {}) };
     this.retryMessageId = null;
     this.inFlight = message;
-    // Sending is what makes "tell me when this finishes" a reasonable question.
     requestNotificationPermission();
-    // Claim synchronously, before React renders or another click/Enter arrives.
     this.update({ text: "", attachments: [], sending: true, replyTo: null, fresh: false }, true);
     void this.deliver(message, this.revision);
   };
@@ -182,8 +172,6 @@ class ChatDraft {
       this.update({ sending: false });
       message.attachments.forEach(release);
     } catch (error) {
-      // An accepted receipt is replayed with the same command ID. Only this
-      // explicit server rejection proves a new command cannot duplicate it.
       if (retryRejected && error instanceof T3RpcError && previouslyRejected(error.cause)) {
         const replacement = { ...message, id: uuid() };
         this.inFlight = replacement;
@@ -196,8 +184,6 @@ class ChatDraft {
         const { quote, text } = parseReply(message.text);
         this.update({ text, replyTo: quote, fresh: message.fresh === true, attachments: message.attachments.map((attachment) => ({ state: "ready", attachment })), sending: false }, true);
       } else {
-        // A failure cannot write over newer edits. Keep the exact original as a
-        // separate recoverable message with its own retry/edit/discard actions.
         this.update({ failed: [...this.snapshot.failed, message], sending: false });
       }
       toast(error instanceof Error ? error.message : "Not delivered");

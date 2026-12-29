@@ -1,7 +1,5 @@
 import type { CharacterParts } from "./character.mts";
 
-// Keep the reference's animated eye paths, using them as cutouts so avatars fit
-// the sidebar, chat, hover surfaces and both themes without a painted eye color.
 export function cutoutEyes(svg: SVGSVGElement, { body, eyes }: CharacterParts) {
   const ns = "http://www.w3.org/2000/svg";
   const document = svg.ownerDocument;

@@ -52,7 +52,6 @@ test("pickReply reads the last completed assistant message of that run", () => {
   assert.equal(pickReply(items, "run-9"), null);
   assert.equal(pickReply(items, null), null);
 
-  // Ordinal order wins over array position
   const outOfOrder = [
     { id: "late", runId: "run-1", type: "assistant_message", status: "completed", text: "later ordinal", ordinal: 5 },
     { id: "early", runId: "run-1", type: "assistant_message", status: "completed", text: "earlier ordinal", ordinal: 2 },
@@ -69,7 +68,6 @@ test("formatRoomLine names the author and marks a quote", () => {
   );
 });
 
-/** A run that delegated: the dispatch run, a child row, and the wake-up run its completion starts. */
 function delegatedItems(childStatus = "running") {
   return [
     { id: "ack", runId: "run-1", type: "assistant_message", status: "completed", text: "En marcha", completedAt: "2026-01-01T00:00:05.000Z" },

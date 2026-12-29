@@ -28,11 +28,6 @@ import { reportsToChat } from "../lib/routineReports";
 import { changeRoutineEnabled, changeRoutineFreshSession, chatModelFrom, copyWebhookUrl, displayTimezone, moveRoutineToChat, removeRoutine, routineDate, routineDestination, routineHistory, scheduleText, setRoutineModel, testRoutine, threadMode } from "../lib/routines";
 export { scheduleText } from "../lib/routines";
 
-/**
- * The five sections of the Details panel. At narrow panel widths the inactive tabs show only
- * their icon and the selected one keeps its label, so every destination stays visible and
- * clickable without a hidden carousel (see `.details-tabs` in index.css).
- */
 const DETAILS_TABS = [
   { id: "details", label: "Details", icon: CircleUser },
   { id: "instructions", label: "Instructions", icon: FileText },
@@ -47,7 +42,6 @@ export function Details({ bot, threadId }: { bot: Bot; threadId: string | null }
   const width = useApp((s) => s.detailsWidth);
   const archived = useApp((s) => s.bots[bot.slug]?.mainThreadId !== bot.mainThreadId);
   const identity = threadId ? threadIdentity(bot, threadId, threads) : bot;
-  // Beta → "Settle Bot threads in T3 Code" settles every quiet Bot, so on the main thread settled just means idle.
   const mainSettledByBeta = useApp((s) => s.settings?.beta?.settleBotThreads === true) && threadId === bot.mainThreadId;
   const [showRoutines, setShowRoutines] = useState(false);
   const tab = useApp((s) => s.detailsTab);
@@ -177,7 +171,6 @@ export function Details({ bot, threadId }: { bot: Bot; threadId: string | null }
   );
 }
 
-/** Executor's own approval, not a T3 permission mode: it decides whether app writes wait for the Bot. */
 function ConnectedAppsSection({ bot }: { bot: Bot }) {
   const executorUrl = useApp((s) => s.executorUrl);
   const [busy, setBusy] = useState(false);
@@ -208,7 +201,6 @@ function ConnectedAppsSection({ bot }: { bot: Bot }) {
   </Section></div>;
 }
 
-/** Which model answers here. Lives with the Bot's other settings rather than in the writing row. */
 function ModelSection({ bot, threadId }: { bot: Bot; threadId: string | null }) {
   const shell = useApp((s) => threadId ? s.threads[threadId] : undefined);
   const project = useApp((s) => (bot.projectId ? s.projects[bot.projectId] : undefined));
@@ -219,7 +211,6 @@ function ModelSection({ bot, threadId }: { bot: Bot; threadId: string | null }) 
   return <div className="details-model"><Section title="Model"><div className="flex min-h-11 items-center rounded-2xl bg-card px-2.5 py-1.5"><ModelPicker value={model} onChange={change} /></div></Section></div>;
 }
 
-/** This Bot's own "Where coding work runs", over the default in Settings → Machines. Shown once other machines exist. */
 function CodingWorkSection({ bot }: { bot: Bot }) {
   const machines = useApp((s) => s.machines);
   const global = useApp((s) => s.settings?.codingWork ?? null);
@@ -231,7 +222,6 @@ function CodingWorkSection({ bot }: { bot: Bot }) {
   </div></Section></div>;
 }
 
-/** This Bot's token use this week; the line opens Settings → Usage. */
 function BotUsageLine({ bot }: { bot: Bot }) {
   const [total, setTotal] = useState<number | null>(null);
   useEffect(() => {
@@ -360,7 +350,6 @@ function RoutineDetail({ bot, task, onBack, onEdit }: { bot: Bot; task: Schedule
   const [moveTo, setMoveTo] = useState<ModelSelection | null>(null);
   const [confirmBack, setConfirmBack] = useState(false);
   const timezone = displayTimezone(useApp((s) => s.settings?.timezone ?? ""));
-  // Older T3 versions keep every bound routine in the same conversation and ignore a mode.
   const modes = useApp((s) => s.runtimeFeatures.scheduledTaskThreadModes);
   const mode = threadMode(task);
   const destination = routineDestination(task, bot);
@@ -370,11 +359,9 @@ function RoutineDetail({ bot, task, onBack, onEdit }: { bot: Bot; task: Schedule
   const project = useApp((s) => (bot.projectId ? s.projects[bot.projectId] : undefined));
   const chatModel = chatModelFrom(bot, chatThread, project);
   const providers = useApp((s) => s.providers);
-  // Only a conversation started for the routine (or the memory tidy's) reports to the chat.
   const tidyId = useApp((s) => findTidyTask(bot, s.tasks)?.id);
   const nameOf = (selection: ModelSelection | null | undefined) => modelDisplayName(selection, providers) || "its model";
   const model = destination === "own" ? ownThread?.modelSelection ?? task.modelSelection ?? null : destination === "chat" ? chatModel : task.modelSelection ?? null;
-  // A run in progress owns the thread until it ends; moving the routine then is a change nobody asked for.
   const running = task.lastRunStatus === "running";
   const picker = useRef<HTMLButtonElement>(null);
   const modelAction = useRef<HTMLButtonElement>(null);
@@ -383,14 +370,12 @@ function RoutineDetail({ bot, task, onBack, onEdit }: { bot: Bot; task: Schedule
   const status = useRef<HTMLParagraphElement>(null);
   const previousDestination = useRef(destination);
   const busyBlock = pending === "model" || pending === "move" || pending === "back" || pending === "fresh";
-  // The region is mounted empty: a node that appears already filled is not announced by every reader.
   const announce = (text: string) => {
     const node = status.current;
     if (!node) return;
     node.textContent = "";
     window.setTimeout(() => { if (status.current === node) node.textContent = text; }, 20);
   };
-  // Moving the routine replaces the control that had focus; send it to the control that appears.
   useEffect(() => {
     if (previousDestination.current === destination) return;
     previousDestination.current = destination;
@@ -408,7 +393,6 @@ function RoutineDetail({ bot, task, onBack, onEdit }: { bot: Bot; task: Schedule
     catch (cause) { setError(cause instanceof Error ? cause.message : "Couldn't update this routine"); }
     finally { busy.current = false; setPending(null); }
   };
-  // In the chat, the chat owns the model; picking another one starts the move to a conversation of its own.
   const chooseModel = (selection: ModelSelection) => {
     if (destination === "chat") {
       if (chatModel && selection.instanceId === chatModel.instanceId && selection.model === chatModel.model) { setMoveTo(null); return; }

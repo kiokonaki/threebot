@@ -10,14 +10,10 @@ import { build } from "vite";
 import { pwaPrecache } from "../plugins/pwaPrecache.ts";
 import { fileURLToPath } from "node:url";
 
-// Execute the produced worker, real Request/Response/digest and real HTTP asset
-// fetches. CacheStorage and lifecycle dispatch are browser-boundary adapters;
-// this proves cache/event behavior, not browser install UI, rendering or eviction.
 const web = fileURLToPath(new URL("../", import.meta.url));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 let temporary, app, nested, update, later, sameLazy, origin, server;
 let files, offline = false, failure, edgeTokens = 0;
-// Stand-in bytes for a Bot's avatar or badge PNG, and the small copy a push carries.
 const BOT_PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
 const EMBEDDED = "data:image/webp;base64,UklGRg==";
 const seen = [];
@@ -56,7 +52,7 @@ before(async () => {
   sameLazy = await fixtureBuild("/", "updated-four", "updated-two");
   server = http.createServer((request, response) => {
     seen.push(request.url);
-    response.setHeader("Vary", "Origin"); // Vite preview varies even same-origin static responses.
+    response.setHeader("Vary", "Origin");
     const filename = decodeURIComponent(request.url.slice(1));
     if (failure?.url === request.url) {
       if (failure.kind === "redirect") { response.writeHead(302, { location: "/cdn-cgi/access/login" }); response.end(); return; }
@@ -72,7 +68,6 @@ before(async () => {
       }
       response.setHeader("content-type", "text/html"); response.end('<title>Cloudflare Access login</title>'); return;
     }
-    // A Bot's notification images, as the gateway serves them.
     if (/^\/api\/bots\/[a-z0-9-]+\/(avatar|badge)\.png(\?|$)/.test(request.url)) { response.writeHead(200, { "content-type": "image/png" }); response.end(BOT_PNG); return; }
     const bytes = files?.get(filename);
     response.writeHead(bytes ? 200 : 404);
@@ -96,8 +91,6 @@ function cacheStorage() {
       const data = stores.get(name);
       return {
         async put(request, response) {
-          // Cache.put consumes the body and stores bytes, so repeated matches
-          // get independent streams even when the response came from this cache.
           const body = await response.arrayBuffer();
           data.set(key(request), {
             request: request instanceof Request ? request.clone() : new Request(key(request)),
@@ -110,8 +103,6 @@ function cacheStorage() {
           const stored = data.get(key(request));
           if (!stored) return undefined;
           const query = request instanceof Request ? request : new Request(key(request));
-          // Cache API Query Cache matches every response Vary field against the
-          // stored request, unless explicitly disabled. URL-only maps hide this.
           if (!options.ignoreVary) {
             const vary = stored.headers.get("vary")?.split(",").map((name) => name.trim()).filter(Boolean) ?? [];
             if (vary.some((name) => name === "*" || query.headers.get(name) !== stored.request.headers.get(name))) return undefined;
@@ -132,7 +123,6 @@ function worker(build, caches = cacheStorage()) {
   const navigated = [];
   const opened: string[] = [];
   const shown: { title: string; options: NotificationOptions }[] = [];
-  // What the tray still holds: a notification replaces one with its tag, and close() removes it.
   const tray: { tag: string; title: string; body?: string; close(): void }[] = [];
   const self = {
     location: new URL(build.manifest.base + "sw.js", origin),
@@ -143,7 +133,6 @@ function worker(build, caches = cacheStorage()) {
     },
     registration: {
       async showNotification(title: string, options: NotificationOptions) {
-        // A notice waits for its icon before it shows; a test can slow that down.
         if (build.showDelay) await new Promise((resolve) => setTimeout(resolve, build.showDelay));
         shown.push({ title, options });
         const tag = options.tag ?? "";
@@ -180,7 +169,6 @@ function worker(build, caches = cacheStorage()) {
       await this.pushStarted(payload);
       return shown.at(-1);
     },
-    /** Dispatches a push and returns its waitUntil work without waiting for it. */
     pushStarted(payload: unknown) {
       const pending: Promise<unknown>[] = [];
       listeners.get("push")({ data: { json: () => payload }, waitUntil(promise: Promise<unknown>) { pending.push(promise); } });
@@ -220,7 +208,6 @@ test("actual app build precaches core shell on install and caches optional asset
   await runtime.lifecycle("install");
   assert.equal(runtime.claimCalls, 0, "installation must finish before activation claims pages");
   assert.equal(runtime.skipCalls, 1, "a verified update applies without waiting for every window to close");
-  // The worker only installs core entries; lazy chunks stay unrequested.
   assert.deepEqual(seen.filter((url) => url !== "/").sort(), core.map((entry) => entry.url).sort());
   assert.equal(runtime.caches.stores.size, 1);
   assert.equal([...runtime.caches.stores.values()][0].size, core.length);
@@ -233,7 +220,6 @@ test("actual app build precaches core shell on install and caches optional asset
     const response = await runtime.request(entry.url);
     assert.equal(digest(Buffer.from(await response.arrayBuffer())), entry.sha256, `${entry.url} loads offline immediately`);
   }
-  // Optional asset loads on demand when online, then becomes available offline.
   offline = false; seen.length = 0;
   const lazyEntry = optional.find((entry) => entry.url.endsWith(".js"));
   assert.ok(lazyEntry);
@@ -406,7 +392,6 @@ test("unfetched optional assets fail gracefully when offline without crashing sh
   const unvisited = optionalEntries(app.manifest).find((entry) => entry.url.endsWith(".js"));
   assert.ok(unvisited);
   await assert.rejects(runtime.request(unvisited.url));
-  // Core navigation remains fully functional
   const shell = await runtime.request("/", { navigate: true });
   assert.deepEqual(Buffer.from(await shell.arrayBuffer()), app.files.get("index.html"));
 });
@@ -427,7 +412,6 @@ test("an update serves a lazy chunk the previous shell cached on demand, and nev
   const reusedChunk = await next.request(lazy.url);
   assert.equal(digest(Buffer.from(await reusedChunk.arrayBuffer())), lazy.sha256, "first use offline after the update still loads");
 
-  // Another release's bytes stored under this build's name are refused, offline and online.
   offline = false;
   serve(later);
   const tampered = cacheStorage();
@@ -459,7 +443,6 @@ test("a push shows the Bot's icon, badge and timestamp", async () => {
   assert.equal(notice.title, "Alpha");
   assert.equal(options.body, "Waiting for you");
   assert.equal(options.tag, "waiting:alpha:thread-1");
-  // Fetched once, then handed over as data, so Android never fetches it at display time.
   assert.equal(options.icon, `data:image/png;base64,${BOT_PNG.toString("base64")}`);
   assert.equal(options.badge, `data:image/png;base64,${BOT_PNG.toString("base64")}`);
   assert.equal(options.timestamp, 1_700_000_000_000);
@@ -493,7 +476,6 @@ test("a resolution that arrives while its waiting notice is still loading closes
   const waiting = runtime.pushStarted({ title: "Alpha", body: "Waiting for you", tag: "waiting:alpha:side-1", url: "/", icon: "/api/bots/alpha/avatar.png", kind: "waiting" });
   const resolved = runtime.pushStarted({ title: "Alpha", body: "Answered", tag: "waiting:alpha:side-1", url: "/", kind: "resolved" });
   await Promise.all([waiting, resolved]);
-  // Out of order, the waiting notice would land last and stay; in turn, the answer has the last word.
   assert.deepEqual(runtime.tray.map((notice) => [notice.tag, notice.body]), [["waiting:alpha:side-1", "Answered"]]);
 });
 

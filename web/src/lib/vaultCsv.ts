@@ -1,8 +1,5 @@
-// Reads password-manager CSV exports in the browser. The file never leaves this device;
-// only the parsed items are sent to the gateway to be saved.
 import type { ContactKind, ImportItem } from "./vault";
 
-/** RFC 4180 CSV: quoted fields, doubled quotes, CRLF or LF, a leading BOM. */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -85,8 +82,6 @@ export function parseVaultCsv(text: string): CsvImport {
   const items: ImportItem[] = [];
   let skipped = 0;
 
-  // Bot exports append JSON arrays only when there are repeated values. Other
-  // password-manager formats retain their original scalar columns.
   const repeatedColumn = (row: string[], name: string): string[] | null | undefined => {
     const raw = col(row, [name]);
     if (!raw) return undefined;
@@ -124,7 +119,6 @@ export function parseVaultCsv(text: string): CsvImport {
       else skipped++;
       continue;
     }
-    // Bitwarden exports notes and cards too; LastPass marks secure notes with http://sn.
     const type = col(row, ["type"]).trim().toLowerCase();
     if (format === "Bitwarden" && type && type !== "login") {
       skipped++;
@@ -135,7 +129,6 @@ export function parseVaultCsv(text: string): CsvImport {
       skipped++;
       continue;
     }
-    // Several URIs in one field (Bitwarden, 1Password): keep the first.
     url = url.split(/[,\s]+/).find(Boolean) ?? "";
     const password = col(row, ALIASES.password);
     const username = col(row, ALIASES.username).trim();

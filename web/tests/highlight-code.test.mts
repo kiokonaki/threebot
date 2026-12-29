@@ -78,7 +78,6 @@ test("unclosed streaming syntax stays readable with exact text", async () => {
   assert.equal(tokens.find((token) => token.text === "const")?.light, "#D73A49");
 });
 
-// Only failure boundaries are replaced; the syntax tests use the real engine.
 function brokenCore(body) {
   return {
     name: "failed-shiki-boundary", enforce: "pre",
@@ -218,7 +217,6 @@ test("a stuck worker does not block the main event loop, is terminated, and queu
   workers.behaviors.push("hang");
   const hanging = client.highlightCode("const hang = 42;", "js");
   const hungWorker = workers.workers.at(-1);
-  // Queue is bounded even when the running worker cannot receive more messages.
   const controllers = Array.from({ length: 32 }, () => new AbortController());
   const waiting = controllers.map((controller) => client.highlightCode("const queued = 42;", "js", controller.signal));
   assert.equal(await client.highlightCode("const overflow = 42;", "js"), null);
@@ -232,7 +230,6 @@ test("a stuck worker does not block the main event loop, is terminated, and queu
   assert.equal(hungWorker.terminated, true);
   const tokens = await recovered;
   assert.deepEqual(tokens.find((token) => token.text === "const"), { text: "const", light: "#D73A49", dark: "#F97583" });
-  // Late errors/messages from a terminated worker cannot kill the replacement.
   hungWorker.onmessage({ data: { id: -1, tokens: null } });
   hungWorker.onerror({ preventDefault() {} });
   assert.equal((await client.highlightCode('echo "healthy"', "bash")).find((token) => token.text === "echo").light, "#005CC5");
@@ -244,7 +241,6 @@ test("a malformed worker response falls back without changing source and leaves 
   const worker = workers.workers.at(-1), request = worker.messages[0];
   worker.onmessage({ data: { id: request.id, tokens: [{ text: "changed", light: "url(evil)" }] } });
   assert.equal(await pending, null);
-  // Wait for its real reply before reusing this deliberately corrupted transport.
   await new Promise<void>((resolve) => { const receive = worker.onmessage; worker.onmessage = (event) => { receive(event); resolve(); }; });
   const tokens = await client.highlightCode("const next = 42;", "js");
   assert.equal(tokens.map((token) => token.text).join(""), "const next = 42;");

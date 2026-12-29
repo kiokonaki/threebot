@@ -1,4 +1,3 @@
-// One shared, visibility-aware clock drives the character engine from the reference.
 import { applyInk, avatarShape, characterState, createCharacter, paintsEyes, type AvatarState } from "../lib/character";
 
 const FRAME_MS = 1000 / 60;
@@ -38,7 +37,6 @@ function startGlobals() {
   window.addEventListener(
     "pointermove",
     (e) => {
-      // a lifted finger would leave the eyes stuck on the last touch
       if (e.pointerType === "touch") return;
       pointer = { x: e.clientX, y: e.clientY };
     },
@@ -84,12 +82,10 @@ function ensureLoop() {
 
 function tick(ms: number) {
   raf = 0;
-  // 60 fps cap on faster displays
   if (lastMs && ms - lastMs < FRAME_MS - 1.5) {
     schedule();
     return;
   }
-  // bounded delta: after a pause the scene resumes instead of jumping ahead
   const dt = lastMs ? Math.min((ms - lastMs) / 1000, 0.064) : 0;
   lastMs = ms;
   let any = false;
@@ -133,7 +129,6 @@ export class AvatarPlayer {
   update(next: AvatarProps) {
     const prev = this.props;
     this.props = next;
-    // Entering or leaving T3, or switching between cut-out and painted eyes, rebuilds the character.
     if ((prev.shape !== next.shape && (prev.shape === "t3" || next.shape === "t3")) || (next.shape !== "t3" && paintsEyes(prev.fill) !== paintsEyes(next.fill))) {
       this.character.destroy();
       this.character = createCharacter(this.svg, next);
@@ -172,7 +167,6 @@ export class AvatarPlayer {
       this.character.holdFrame();
       this.still = true;
     } else if (this.still) {
-      // holdFrame freezes the engine; recreate it when motion is enabled again.
       this.character.destroy();
       this.character = createCharacter(this.svg, this.props);
       this.still = false;

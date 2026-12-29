@@ -10,17 +10,14 @@ import { setRoutineModel } from "../lib/routines";
 import { ModelPicker, modelDisplayName } from "./ModelPicker";
 import type { Bot, ModelSelection } from "../lib/types";
 
-// While no one is editing, the tab picks up the Bot's own edits on this beat.
 const REFRESH_MS = 5_000;
 
-/** Details › Memory: the Bot's memory file and the shared one, as Markdown that both of you edit. */
 export function MemoryTab({ bot }: { bot: Bot }) {
   const [files, setFiles] = useState<MemoryFiles | null>(null);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<MemoryScope | null>(null);
   const editingRef = useRef(editing);
   editingRef.current = editing;
-  // A reply for a Bot that is no longer shown must not land under the one that is.
   const shownSlug = useRef(bot.slug);
   shownSlug.current = bot.slug;
 
@@ -61,7 +58,6 @@ export function MemoryTab({ bot }: { bot: Bot }) {
   const [modelBusy, setModelBusy] = useState(false);
   const tidyModel = routine ? (routine.threadId ? threads[routine.threadId]?.modelSelection ?? routine.modelSelection ?? null : routine.modelSelection ?? null) : null;
   const changeTidyModel = async (selection: ModelSelection) => {
-    // Both save the whole task; one at a time, so neither restores what the other just changed.
     if (!routine || modelBusy || tidyBusy) return;
     setModelBusy(true);
     try {
@@ -158,7 +154,6 @@ function MemoryFileCard({ title, file, empty, editing, locked, onEdit, onSave, o
   file: MemoryFile;
   empty: string;
   editing: boolean;
-  /** The other file is open in the editor; one draft at a time, so neither is lost. */
   locked: boolean;
   onEdit: (on: boolean) => void;
   onSave: (text: string, expectedRevision: string) => ReturnType<typeof memoryApi.save>;

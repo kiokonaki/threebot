@@ -1,5 +1,3 @@
-// What T3 doesn't keep for a conversation: the roster preview, which its wire
-// projection always nulls, plus reactions and the voice call log.
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
@@ -8,7 +6,6 @@ const ITEM_ID = /^[\w:%.-]{1,600}$/;
 const EMOJI = /^(?=.*[\p{Extended_Pictographic}\p{Regional_Indicator}])[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Component}‍️]{1,16}$/u;
 const MAX_STAMPS = 200;
 
-/** One turn item of T3's thread projection, as far as the preview reads it. */
 export type TurnItem = {
   ordinal: number;
   type?: string;
@@ -22,7 +19,6 @@ export type TurnItem = {
   questions?: unknown;
   input?: unknown;
 };
-/** T3's `orchestration.getThreadProjection` result; rows are either the item or `{ item }`. */
 export type ThreadProjection = { visibleTurnItems?: ProjectionRow[] | null; turnItems?: ProjectionRow[] | null };
 type ProjectionRow = (Partial<TurnItem> & { item?: TurnItem | null }) | null | undefined;
 export type Preview = { kind: "text" | "attachment" | "question" | "sent"; role: "user" | "assistant"; text: string; at: string | null };
@@ -31,13 +27,11 @@ type VoiceCall = { at: string; seconds: number };
 type ThreadState = { reactions: Record<string, string[]>; voiceCalls: VoiceCall[] };
 
 const toolName = (item: TurnItem) => String(item.toolName ?? "").split(/__|\./).at(-1);
-// Tool inputs and questions are T3's JSON, read loosely.
 function parsed(value: unknown): any {
   if (typeof value !== "string") return value ?? {};
   try { return JSON.parse(value); } catch { return {}; }
 }
 
-/** One line of Markdown as it reads, without its syntax or T3's hidden context. */
 export function previewText(value: unknown): string {
   return String(value ?? "")
     .replace(/^Ultrathink:\s*/i, "")
@@ -54,7 +48,6 @@ export function previewText(value: unknown): string {
     .slice(0, 200);
 }
 
-/** The newest thing a person would recognize in this conversation, or null when it has none. */
 export function latestPreview(projection: ThreadProjection | null | undefined, nameFor: NameFor = () => null): Preview | null {
   const rows = projection?.visibleTurnItems ?? projection?.turnItems ?? [];
   const items = (rows.map((row) => row?.item ?? row).filter(Boolean) as TurnItem[]).sort((a, b) => b.ordinal - a.ordinal);
@@ -77,7 +70,6 @@ export function latestPreview(projection: ThreadProjection | null | undefined, n
   return null;
 }
 
-/** Previews are recomputed only for threads whose `updatedAt` stamp moved. */
 export function createThreadPreviews({ projection, nameFor, concurrency = 4 }: { projection: (threadId: string) => Promise<ThreadProjection | null | undefined>; nameFor: () => Promise<NameFor>; concurrency?: number }): (stamps: unknown) => Promise<Record<string, Preview>> {
   const cache = new Map<string, { stamp: string; preview: Preview | null }>();
   const load = async (threadId: string, stamp: string) => {
@@ -93,7 +85,6 @@ export function createThreadPreviews({ projection, nameFor, concurrency = 4 }: {
     await Promise.all(Array.from({ length: Math.min(concurrency, stale.length) }, async () => {
       while (next < stale.length) {
         const [id, stamp] = stale[next++];
-        // A failed thread keeps its earlier preview and is retried with the next request.
         await load(id, stamp).catch(() => {});
       }
     }));
@@ -124,7 +115,6 @@ export function createThreadMeta({ file, now = () => new Date().toISOString() }:
     });
     return writes;
   };
-  // Only called after read(), so `state` is loaded.
   const view = (threadId: string) => ({ reactions: state![threadId]?.reactions ?? {}, voiceCalls: (state![threadId]?.voiceCalls ?? []).filter((call) => Number.isFinite(call.seconds) && call.seconds >= 10) });
   const thread = (threadId: string) => (state![threadId] ??= { reactions: {}, voiceCalls: [] });
   return {

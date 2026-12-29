@@ -5,7 +5,6 @@ export type ThreadTarget =
   | { kind: "local"; threadId: string }
   | { kind: "remote"; threadId: string; environmentId: string; label: string };
 
-/** T3 follows the real shell snapshot with a project-only one; its empty thread list is not the roster. */
 export function isProjectEnrichment(item: { resolvedRepositoryIdentityRoots?: unknown; snapshot: { threads: unknown[]; archivedThreads?: unknown[] } }) {
   return item.resolvedRepositoryIdentityRoots !== undefined && !item.snapshot.threads.length && !item.snapshot.archivedThreads?.length;
 }
@@ -14,7 +13,6 @@ export function sameTaskBot(a: Bot, b: Bot) {
   return a.slug === b.slug && a.mainThreadId === b.mainThreadId && a.name === b.name && a.shape === b.shape && a.color === b.color && a.avatarImage === b.avatarImage;
 }
 
-/** A run's ordinal, from the projection's runs or the T3 run id ("…:ordinal:N"). */
 export function runOrdinal(runId: unknown, runs: Record<string, { ordinal?: number }> = {}): number | null {
   if (typeof runId !== "string") return null;
   const known = runs[runId]?.ordinal;
@@ -23,10 +21,6 @@ export function runOrdinal(runId: unknown, runs: Record<string, { ordinal?: numb
   return parsed ? Number(parsed) : null;
 }
 
-/**
- * The oldest run a partially loaded thread holds rows for, or null when the whole history is loaded.
- * Records from older runs (subagents, plans) belong to rows not loaded yet and must not show at the end.
- */
 export function loadedRunFloor(items: readonly TurnItem[], runs: Record<string, { ordinal?: number }>, partial: boolean): number | null {
   if (!partial) return null;
   let floor: number | null = null;
@@ -38,11 +32,6 @@ export function loadedRunFloor(items: readonly TurnItem[], runs: Record<string, 
 }
 
 const taskItems = new WeakMap<object, TurnItem>();
-/** Some native/delegated tasks have a projection record without a visible turn item. */
-/**
- * Records without a row are placed where they started, after the last row that started before them, not at the end.
- * runFloor: in a partly loaded thread, records from older runs, or that started before the oldest loaded row, are left out.
- */
 export function supplementSubagents(items: TurnItem[], agents: unknown[], threadId: string, runFloor: number | null = null): TurnItem[] {
   const represented = new Set(items.filter(item => item.type === "subagent").map(item => item.subagentId));
   const timeline = items.flatMap(item => {
@@ -77,7 +66,6 @@ function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value)) : null;
 }
 
-/** Remote delegates have no local childThreadId. Never open the parent in their place. */
 export function subagentTarget(item: TurnItem): ThreadTarget | null {
   const remote = record(item.remoteChild);
   if (typeof remote?.threadId === "string" && typeof remote.environmentId === "string") {
@@ -104,8 +92,6 @@ export function subagentStatus(status: string) {
   }
 }
 
-/** Native children can have an idle shell and no runs even after completion.
- * Use their subagent record, and never let an older family read undo an event. */
 export function agentStatus({ thread, fallback, updatedAt }: { thread?: ThreadShell; fallback?: string; updatedAt?: string } = {}) {
   if (!thread) return fallback ?? "unknown";
   if (thread.pendingRuntimeRequest) return "waiting";
@@ -123,7 +109,6 @@ function canonicalShape(shape: string) {
   return alias ?? (config.shapes.includes(shape) || config.specialShapes.some(avatar => avatar.id === shape) ? shape : "blob");
 }
 
-/** Stable across ordering, refreshes, and surfaces; every child differs from its parent. */
 export function variantShape(parent: string, id: string) {
   const shapes = config.shapes.filter((shape) => shape !== canonicalShape(parent));
   let hash = 0;

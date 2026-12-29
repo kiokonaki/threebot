@@ -21,7 +21,6 @@ t3.onReconnect = () => () => {};
 t3.connect = () => {};
 t3.stream = (tag, _payload, receive) => { streams.set(tag, receive); return { cancel() {}, done: new Promise(() => {}), live: () => false }; };
 t3.call = async () => ({ providers: [] });
-// No route to the gateway at all: the session, the room list and the room itself all fail to fetch.
 globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
 after(() => { streams.clear(); });
 
@@ -42,7 +41,6 @@ test('a room lists and opens from what the device kept when the gateway is unrea
   await writeView({ v: 1, key: 'thread-alpha', savedAt: Date.now(), thread: null, items: [reply] as never, runs: [], requests: [], subagents: [], historyCursor: null, hasMoreHistory: false });
   await boot();
   assert.equal(useApp.getState().auth, 'ready', 'the app opened from its copy');
-  // The room list and the session check are read in the background: the app never waits to paint.
   await settle();
   assert.equal(useApp.getState().offline, true, 'the unreachable gateway is what marks it offline');
 
@@ -59,7 +57,6 @@ test('a room lists and opens from what the device kept when the gateway is unrea
   assert.equal(state.roomStale, true, 'and says it is not live');
   assert.equal(state.roomError, null);
 
-  // The replies live in the members' threads, which a room reads in full.
   const stop = watchThread('thread-alpha', false);
   await settle();
   await settle();
@@ -73,7 +70,6 @@ test('a room lists and opens from what the device kept when the gateway is unrea
 });
 
 test('a room this device never opened says so without waiting for the network', async () => {
-  // A phone that has to fail a request before it can say "not here" shows a spinner for seconds.
   globalThis.fetch = () => new Promise<Response>((_, reject) => setTimeout(() => reject(new TypeError('Failed to fetch')), 800));
   const started = Date.now();
   selectRoom('never-opened');
@@ -88,7 +84,6 @@ test('a room this device never opened says so without waiting for the network', 
 });
 
 test('the room list comes from the device before the gateway answers', async () => {
-  // A phone can spend seconds failing a request: the list must not wait for that.
   globalThis.fetch = () => new Promise<Response>((_, reject) => setTimeout(() => reject(new TypeError('Failed to fetch')), 400));
   useApp.setState({ rooms: {} });
   const pending = loadRooms();
@@ -106,7 +101,6 @@ test('the radio saying offline is enough, without waiting for a socket', () => {
 });
 
 test('a live room clears the copy flag, and a deleted room is forgotten', async () => {
-  // The poll answers now: the room on screen is T3's, not the copy.
   globalThis.fetch = async (input: unknown) => Response.json(String(input).includes('/api/rooms/r1') ? { room } : { rooms: [summary] });
   selectRoom('r1');
   await settle();

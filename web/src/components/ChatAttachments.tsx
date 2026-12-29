@@ -50,7 +50,6 @@ function attachmentsFrom(values: unknown[]): ChatAttachment[] {
   });
 }
 
-/** `owner`: the conversation (`view:<thread>`) or room (`room:<id>`) showing these, so its deletion takes the kept pictures. */
 export function ChatAttachmentList({ attachments, align = "end", onAsk, owner }: { attachments: unknown[]; align?: "start" | "end"; onAsk?: (fileName: string, text: string) => void; owner?: string }) {
   const items = useMemo(() => attachmentsFrom(attachments), [attachments]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -91,7 +90,6 @@ function Attachment({ attachment, onOpen, owner }: { attachment: ChatAttachment;
     if (operation.current) return;
     const token = Symbol(); operation.current = token; setDownloadState("preparing");
     try {
-      // A download is the original, signed now: a kept copy is only ever drawn, never handed out.
       const url = await assetUrl({ _tag: "attachment", attachmentId: attachment.id, disposition: "attachment" });
       if (operation.current !== token) return;
       if (!url.startsWith("/t3/")) throw new Error("Invalid asset response");
@@ -105,7 +103,6 @@ function Attachment({ attachment, onOpen, owner }: { attachment: ChatAttachment;
     }
   };
   const image = attachment.type === "image" && thumbnail;
-  // Image attachments join their message's gallery; other files open in the resource sheet.
   const { ref, open, viewer } = useOpenImage(attachment.fileKind === "image" ? { key: `attachment:${attachment.id}`, alt: attachment.name, name: attachment.name,
     resource: { _tag: "attachment", attachmentId: attachment.id, disposition: "inline" }, download: { _tag: "attachment", attachmentId: attachment.id, disposition: "attachment" } } : null);
   const { name, detail } = presentation(attachment);
@@ -131,16 +128,10 @@ function Attachment({ attachment, onOpen, owner }: { attachment: ChatAttachment;
   </div>;
 }
 
-/**
- * The files chosen in a composer, before the message is sent. One place for the chip, the spinner
- * and the remove button, shared by a Bot's composer and a room's.
- */
 export function PendingAttachments({ items, onRemove }: {
   items: { attachment: Attachment; state: "uploading" | "ready" }[];
   onRemove: (id: string) => void;
 }) {
-  // The strip is part of the composer only while it has something to show. An empty wrapper
-  // still carried its top padding and left a blank band over the text field.
   if (items.length === 0) return null;
   return (
     <div className="composer-pending flex flex-wrap gap-2 px-3 pt-3">

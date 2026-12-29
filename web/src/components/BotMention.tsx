@@ -10,11 +10,6 @@ export function BotMention({ bot, exchange = false, muted = false }: { bot: Bot;
   </button>;
 }
 
-/**
- * RichMarkdown turns `@Name` into a `bot:<slug>` link. A message that knows the Bots passes this as
- * its `a` component so the link draws as the mention chip (avatar + name) instead of a bare anchor;
- * a room reply used to render `@Max` as plain text for exactly that reason.
- */
 export function BotLink({ href, children, node, ...rest }: ComponentPropsWithoutRef<"a"> & { node?: unknown }) {
   const bots = useApp((state) => state.bots);
   const slug = href?.startsWith("bot:") ? href.slice(4) : null;

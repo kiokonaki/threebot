@@ -9,8 +9,6 @@ import {
 import { automatedMessage } from "./automatedMessage";
 import { t3, uuid, type StreamHandle } from "./t3";
 
-// The v0.1.5 projection is returned directly by RPC, wrapped by the stream.
-// Decode only fields used here; do not opt into compact/deduplicated bodies.
 export function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value))
@@ -182,8 +180,6 @@ function decodeCheckpoint(value: unknown): Checkpoint | null {
     id: r.id,
     scopeId: r.scopeId,
     status: text(r.status),
-    // v0.1.5 uses explicit null for the thread-start checkpoint (turn zero).
-    // A missing field is different: that server has not supplied the range.
     turn: r.appRunOrdinal === null ? 0 : number(r.appRunOrdinal),
     files: rows(r.files).flatMap((value) => {
       const f = record(value);
@@ -323,7 +319,6 @@ function replace<T extends { id: string }>(values: T[], next: T | null): T[] {
     ? values.map((value) => (value.id === next.id ? next : value))
     : [...values, next];
 }
-/** Unrelated text/tool deltas keep the identical snapshot and do not render cards. */
 export function reduceWorkEvent(state: WorkState, value: unknown): WorkState {
   const event = record(value),
     p = record(event.payload);
@@ -334,7 +329,6 @@ export function reduceWorkEvent(state: WorkState, value: unknown): WorkState {
       patch = { runs: replace(state.runs, decodeRun(p)) };
       break;
     case "message.updated": {
-      // Only queued prompts belong to these cards; assistant streaming is ignored.
       if (p.role !== "user") return state;
       patch = { messages: replace(state.messages, decodeMessage(p)) };
       break;
@@ -426,7 +420,6 @@ export function queuedWork(state: WorkState) {
     }));
 }
 export type QueuedSender = { kind: "routine" | "agent" | "server"; label: string; text: string };
-/** Null for your own messages. Anything else folds to one line naming where it came from. */
 export function queuedSender(
   message: WorkMessage | null,
   names: { routine: (id: string) => string | undefined; thread: (id: string) => string | undefined },
@@ -531,7 +524,6 @@ class RuntimeWork {
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     if (this.listeners.size === 1) {
-      // A stream already sent on the new socket (queued before it opened) is live; don't open it twice.
       this.reconnect = t3.onReconnect(() => { if (!this.stream?.live()) this.open(); });
       this.open();
     }
@@ -608,7 +600,6 @@ export type WorkCommand = { threadId: string; commandId?: string } & (
       dispatchMode: { type: "queue_after_active" | "start_immediately" };
     }
 );
-/** Retains command identity after ambiguous errors. A receipt never hides a card. */
 export function useWorkCommand(version: string) {
   const [state, setState] = useState<
     "idle" | "sending" | "submitted" | "error"
@@ -643,11 +634,9 @@ export function useWorkCommand(version: string) {
       acknowledgeMessage(request.command);
       if (pending.current === request) setState("submitted");
       request.onAccepted?.();
-      // Stream remains authoritative; a direct read also catches events received before ACK.
       try {
         await runtimeWork(command.threadId).refresh();
       } catch {
-        /* Keep waiting for the authoritative stream. */
       }
       return true;
     } catch {
@@ -678,8 +667,6 @@ export function messageCommand(
   let mode: "queue_after_active" | "start_immediately" = active
     ? "queue_after_active"
     : "start_immediately";
-  // A reload after an ambiguous Queue/goal send must replay the same receipt.
-  // This is tab-scoped metadata, like the existing composer draft, never a token.
   try {
     const saved = record(
       JSON.parse(window.sessionStorage.getItem(messageKey(threadId)) ?? "null"),
@@ -698,7 +685,6 @@ export function messageCommand(
       JSON.stringify({ signature: JSON.stringify(payload), messageId, mode }),
     );
   } catch {
-    /* Private browsing may disable storage; in-memory retries still retain IDs. */
   }
   return {
     type: "message.dispatch",
@@ -726,7 +712,6 @@ function acknowledgeMessage(command: WorkCommand) {
     if (saved.messageId === command.messageId)
       window.sessionStorage.removeItem(messageKey(command.threadId));
   } catch {
-    /* Storage is optional; a confirmed message remains confirmed. */
   }
 }
 export async function readWorkDiff(
@@ -791,7 +776,6 @@ export async function readPR(projectId: string, pr: WorkPR): Promise<WorkPR> {
     statuses = new Set(
       rows(record(checks).checks).map((check) => text(record(check).status)),
     );
-  // Same rollup as T3 Code's checksState; no reported checks stays unknown.
   return {
     ...pr,
     title: text(d.title) || pr.title,
@@ -807,7 +791,6 @@ export async function readPR(projectId: string, pr: WorkPR): Promise<WorkPR> {
             : "",
   };
 }
-/** Merged or closed: nothing left to wait on. */
 export const prDone = (pr: WorkPR) => /^(merged|closed)$/i.test(pr.state);
 export type PRTone = "merged" | "open" | "draft" | "closed" | "unknown";
 const PR_STATES: Record<string, [string, PRTone]> = {
@@ -820,7 +803,6 @@ const PR_CHECKS: Record<string, string> = {
   failing: "Checks failing",
   pending: "Checks running",
 };
-/** What a PR chip says: "PR #11 · Merged", "PR #4 · Open · Checks failing". */
 export function prStatus(pr: WorkPR): {
   label: string;
   tone: PRTone;

@@ -37,7 +37,6 @@ export type BotDelivery = {
   runId: string | null;
 };
 
-/** Only a successful runtime result proves a message was sent. */
 export function botDelivery(item: TurnItem): BotDelivery | null {
   if (item.type !== "dynamic_tool" || item.status !== "completed" || shortToolName(String(item.toolName ?? "")) !== "t3_thread_send") return null;
   const input = object(item.input);
@@ -58,11 +57,9 @@ export function stripSender(text: string) {
   return text.replace(/^From [^:\n]{1,80}:\s*/, "");
 }
 
-/** The exchange consists of actual Bot messages, never the summaries shown to the user. */
 export function botExchange(items: TurnItem[], left: string, right: string): BotDelivery[] {
   const messages = new Map<string, BotDelivery>();
   const pair = (a: string, b: string) => (a === left && b === right) || (a === right && b === left);
-  // Prefer the recipient's message: it retains the dispatch messageId and authoritative timestamp.
   for (const item of items) {
     if (item.type !== "user_message" || typeof item.senderThreadId !== "string" || typeof item.text !== "string" || !pair(item.senderThreadId, item.threadId)) continue;
     const id = typeof item.messageId === "string" ? item.messageId : item.id;

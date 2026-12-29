@@ -1,5 +1,3 @@
-// Browser client for T3 Code's WebSocket RPC (Effect RPC, JSON, protocol 2),
-// reached through the gateway at /t3/ws. See docs/t3-api.md.
 
 type Pending = {
   resolve: (v: unknown) => void;
@@ -8,7 +6,6 @@ type Pending = {
   stream?: boolean;
 };
 
-/** live: the request reached the current socket and is still streaming, so a reconnect hook need not open it again. */
 export type StreamHandle = { cancel: () => void; done: Promise<void>; live: () => boolean };
 
 export class T3RpcError extends Error {
@@ -71,8 +68,6 @@ export class T3Client {
     ws.onmessage = (ev) => this.onMessage(ev.data);
     ws.onclose = () => {
       window.clearInterval(this.pingTimer);
-      // Once a caller is rejected it owns retry/discard. Never transmit its
-      // queued request later after the UI has restored or edited the payload.
       this.queue = [];
       for (const [id, p] of this.pending) {
         if (p.stream) p.resolve(undefined);
@@ -87,13 +82,8 @@ export class T3Client {
     };
   }
 
-  /**
-   * After the page was hidden or offline, the socket may be dead while still reading OPEN, and a
-   * pending retry may be seconds away. Reconnect now, or close the socket if a ping gets no pong.
-   */
   checkAlive(timeoutMs = 8000) {
     if (this.environmentId && this.state === "closed" && !this.checking) return this.connect();
-    // Still closing: its onclose clears the old requests and reconnects; replacing it now would let that wipe the new socket's.
     if (this.ws?.readyState === WebSocket.CLOSING) { this.reconnectDelay = 0; return; }
     if (!this.ws || this.ws.readyState > WebSocket.OPEN) {
       window.clearTimeout(this.reconnectTimer);
@@ -122,7 +112,6 @@ export class T3Client {
     return () => this.listeners.delete(fn);
   }
 
-  /** Called after every (re)connect, so subscriptions can be restored. */
   onReconnect(fn: () => void) {
     this.reconnectHooks.add(fn);
     return () => this.reconnectHooks.delete(fn);
@@ -175,8 +164,6 @@ export class T3Client {
       const message = { _tag: "Request", id, tag, payload, headers: [] };
       const timer = options.timeoutMs === undefined ? undefined : setTimeout(() => {
         this.pending.delete(id);
-        // A timed-out queued command must never be sent after its draft has
-        // been restored. A transmitted command retains its ID for safe retry.
         this.queue = this.queue.filter(queued => queued !== JSON.stringify(message));
         if (this.ws?.readyState === WebSocket.OPEN) this.raw({ _tag: "Interrupt", requestId: id });
         reject(new T3RpcError("Couldn't confirm delivery. Try again."));
@@ -206,7 +193,6 @@ export class T3Client {
       cancel: () => {
         const pending = this.pending.get(id);
         if (!pending) return;
-        // Never sent: drop it, so the server doesn't build a snapshot nobody reads.
         if (this.queue.includes(request)) {
           this.queue = this.queue.filter((queued) => queued !== request);
           this.pending.delete(id);
@@ -237,7 +223,6 @@ function describeCause(cause: any): string {
 }
 
 export function uuid(): string {
-  // crypto.randomUUID only exists on HTTPS or localhost; the app is usually opened over plain LAN HTTP.
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = (b[6] & 0x0f) | 0x40;
@@ -275,14 +260,12 @@ const environments = new Map<string, T3Client>();
 export function environmentPrefix(environmentId?: string) {
   return environmentId ? `/t3/environments/${encodeURIComponent(environmentId)}` : "/t3";
 }
-/** One transport per machine; never route a remote id to the local server. */
 export function environmentT3(environmentId?: string): T3Client {
   if (!environmentId) return t3;
   let client = environments.get(environmentId);
   if (!client) { client = new T3Client(environmentId); environments.set(environmentId, client); client.connect(); }
   return client;
 }
-/** Every open transport: the local one and each linked machine's. */
 export function allT3Clients(): T3Client[] {
   return [t3, ...environments.values()];
 }
@@ -305,7 +288,6 @@ export async function environmentHttp<T = unknown>(environmentId: string | undef
   return (body ? JSON.parse(body) : undefined) as T;
 }
 
-/** Authenticated HTTP to T3 through the gateway. */
 export async function t3http<T = any>(path: string, init: RequestInit = {}): Promise<T> {
   return environmentHttp<T>(undefined, path, init);
 }

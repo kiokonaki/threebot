@@ -6,12 +6,10 @@ import { WorkspaceFileContext } from "./WorkspaceResource";
 
 type Mark = readonly [x: number, y: number, width: number, height: number, radius: number];
 
-/** A 4px bar on the 7px rhythm all tiles share. */
 const bar = (y: number, width: number, x = 4.5): Mark => [x, y, width, 4, 2];
 const dot = (x: number, y: number): Mark => [x, y, 4, 4, 2];
 const TEXT: readonly Mark[] = [bar(4.5, 11), bar(11.5, 24), bar(18.5, 24), bar(25.5, 11)];
 
-/** Tile contents in CSS pixels, measured from the outer edge of a 33x41 tile (41x35 for slides). */
 const GLYPHS: Record<FileGlyphKind, { marks?: readonly Mark[]; fill?: string; grid?: string; band?: { color: string; top: number } }> = {
   pdf: { marks: [bar(4.5, 24), bar(11.5, 11), bar(18.5, 11), [17.5, 11.5, 11, 11, 1.5]], band: { color: FILE_CARD_COLORS.pdf, top: 28.5 } },
   doc: { marks: [bar(4.5, 24), bar(11.5, 24), bar(18.5, 11)], band: { color: FILE_CARD_COLORS.doc, top: 28.5 } },
@@ -20,7 +18,6 @@ const GLYPHS: Record<FileGlyphKind, { marks?: readonly Mark[]; fill?: string; gr
   json: { marks: [dot(4.5, 4.5), dot(8.5, 11.5), bar(11.5, 14, 14.5), dot(8.5, 18.5), bar(18.5, 14, 14.5), dot(4.5, 25.5)] },
   text: { marks: TEXT },
   other: { marks: TEXT },
-  // Zipper teeth hang off a center line at x=16.5, alternating right and left every 4px.
   archive: { fill: [0.5, 4.5, 8.5, 12.5, 16.5, 20.5].map((y, index) => `M16.5 ${y}h${index % 2 ? -6 : 6}a2 2 0 0 ${index % 2 ? 0 : 1} 0 4h${index % 2 ? 6 : -6}z`).join("") },
   audio: { marks: [[7.5, 12.5, 4, 16, 2], [14.5, 8.5, 4, 24, 2], [21.5, 12.5, 4, 16, 2]] },
 };
@@ -29,7 +26,6 @@ export function FileGlyph({ kind }: { kind: FileGlyphKind }) {
   const { marks, fill, grid, band } = GLYPHS[kind];
   const [width, height] = kind === "slides" ? [41, 35] : [33, 41];
   return (
-    // A fixed 41px slot centers portrait and landscape tiles alike, so file names line up.
     <span aria-hidden="true" className="flex w-[41px] shrink-0 justify-center">
       <span data-glyph={kind} className="relative shrink-0 overflow-hidden rounded-[6px] bg-file-card-tile" style={{ width, height }}>
         <svg className="absolute inset-0 size-full" viewBox={`0 0 ${width} ${height}`}>
@@ -46,7 +42,6 @@ export function FileGlyph({ kind }: { kind: FileGlyphKind }) {
   );
 }
 
-/** The signed URL of a workspace file, for HEAD probes and playback. */
 export function useWorkspaceAssetUrl(path: string | undefined): string | null {
   const threadId = useContext(WorkspaceFileContext)?.threadId ?? null;
   const [signed, setSigned] = useState<{ threadId: string; path: string; url: string } | null>(null);
@@ -62,7 +57,6 @@ export function useWorkspaceAssetUrl(path: string | undefined): string | null {
   return signed?.threadId === threadId && signed.path === path ? signed.url : null;
 }
 
-/** The Content-Length of a workspace file, probed once via HEAD on its signed URL. */
 export function useFileSize(path: string | undefined, url: string | null): number | null {
   const threadId = useContext(WorkspaceFileContext)?.threadId ?? null;
   const [size, setSize] = useState<number | null>(null);
@@ -78,7 +72,6 @@ export function useFileSize(path: string | undefined, url: string | null): numbe
   return size;
 }
 
-/** True once the element has scrolled near the viewport, so long histories don't probe every file at once. */
 function useSeen(element: RefObject<HTMLElement | null>): boolean {
   const [seen, setSeen] = useState(false);
   useEffect(() => {

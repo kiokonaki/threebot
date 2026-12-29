@@ -32,7 +32,6 @@ after(async () => { await rm(dir, { recursive: true, force: true }); });
 
 const pr = (n: number) => `https://github.com/RokaSwK/threebot/pull/${n}`;
 
-// What scripts/release-notes.mts writes, which is T3 Code's format.
 const T3_FORMAT = `**v0.1.7** · 5 changes from 3 contributors
 
 - **Web Push.** Get a notification on your phone when a Bot needs you.
@@ -58,7 +57,6 @@ const T3_FORMAT = `**v0.1.7** · 5 changes from 3 contributors
 </details>
 `;
 
-// Threebot's v0.1.6 body as GitHub generated it, before this format.
 const GITHUB_GENERATED = `## What's Changed
 * Landing: show the GitHub star count by @RokaSwK in ${pr(35)}
 * feat: add Web Push notifications by @cristianbdev in ${pr(41)}
@@ -135,7 +133,6 @@ test("untrusted bodies: markup stripped, only github.com links, only valid login
   for (const bad of ["<script", "onerror", "<img", "<iframe", "<svg", "javascript:", "evil.test", "display:none", "‮", "onclick"]) assert.ok(!all.includes(bad), `no ${bad} in ${all}`);
   assert.equal(notes.stats, "2 changes from 1 contributor");
   assert.equal(notes.highlights[0].label, "Pwned");
-  // An escaped tag is text, and stays text: it's decoded once and rendered as text, never as HTML.
   assert.match(notes.highlights[0].text, /^Click here scriptalert\(2\)\/script link$/);
   assert.equal(notes.footer, "Plus 1 more change.");
   assert.deepEqual(notes.changes.map((c) => [c.author, c.url]), [[null, null], ["real-user", null], [null, pr(2)], ["good-user", pr(3)]]);
@@ -162,8 +159,6 @@ test("the view shows the header, highlights, Plus N more, contributors, the chan
 
 test("the view renders a malicious body as text", () => {
   const html = renderToStaticMarkup(h(ReleaseNotesView, { release: { version: "6.6.6", url: "https://github.com/RokaSwK/threebot/releases/tag/v6.6.6", notes: MALICIOUS, publishedAt: null } }));
-  // (The view's own icons are SVG, so look for the body's onload instead of <svg.)
   for (const bad of ["<script", "onerror", "onload", "<iframe", "javascript:", "evil.test", "onclick", "onmouseover"]) assert.ok(!html.includes(bad), `no ${bad}`);
-  // The decoded `<script>` from `&lt;script&gt;` would come out escaped, but the parser drops brackets anyway.
   assert.ok(!html.includes("&lt;script"));
 });

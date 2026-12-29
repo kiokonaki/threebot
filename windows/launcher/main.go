@@ -1,9 +1,3 @@
-// Threebot for Windows: one double-click, no installer, no admin prompt.
-//
-// The first run copies the bundled app into %LOCALAPPDATA%\Programs\Threebot, sets up the
-// per-user autostart shortcut, starts the gateway in the background and opens the app window.
-// Every later run reuses that copy and just makes sure the gateway answers before the window
-// appears, so nobody ever sees a refused connection.
 package main
 
 import (
@@ -35,7 +29,6 @@ const (
 
 var appURL = "http://127.0.0.1:" + port + "/"
 
-// version is injected at build time by windows/launcher/build.ps1 via -X main.version.
 var version = "dev"
 
 func main() {
@@ -62,8 +55,6 @@ func run(background bool) error {
 
 	if !background {
 		if bundleUpgrades(root, installDir) {
-			// A newer bundle replaces the installed copy, including the Threebot.exe an open window
-			// is running from: close that window first instead of just focusing it.
 			closeExistingWindow(5 * time.Second)
 		} else if activateExistingWindow() {
 			return nil
@@ -77,7 +68,7 @@ func run(background bool) error {
 	if err := writeEnv(home); err != nil {
 		return err
 	}
-	ensureToken(home) // best effort: without T3 Code the app still opens and says what is missing
+	ensureToken(home)
 	installShortcuts(installDir, root)
 
 	healthy := healthyFor(1500 * time.Millisecond)
@@ -97,7 +88,6 @@ func run(background bool) error {
 	return openWindow(installDir, home)
 }
 
-// ---------- where things live ----------
 
 func exeDir() (string, error) {
 	exe, err := os.Executable()
@@ -131,21 +121,17 @@ func threebotHome() string {
 	return filepath.Join(os.Getenv("USERPROFILE"), ".threebot")
 }
 
-// ---------- the app copy ----------
 
-// prepare makes sure the installed copy is the one this exe carries, and says where to run it from.
 func prepare(root, installDir, home string) (appDir, nodeExe string, err error) {
 	payloadApp, payloadNode := filepath.Join(root, "app"), filepath.Join(root, "runtime")
 	if _, statErr := os.Stat(filepath.Join(payloadApp, "server", "cli.mjs")); statErr != nil {
-		// Running from the installed copy already: nothing to copy.
 		return filepath.Join(root, "app"), filepath.Join(root, "runtime", "node.exe"), nil
 	}
 
 	installedApp := filepath.Join(installDir, "app")
 	installedNode := filepath.Join(installDir, "runtime", "node.exe")
-	// An installed copy without VERSION is incomplete, so treat it as needing a fresh install.
 	if installedVersion := readVersion(installedApp); installedVersion == "" || installedVersion != readVersion(payloadApp) {
-		stopGateway(home) // the running gateway holds the files we are about to replace
+		stopGateway(home)
 		if err := os.MkdirAll(installDir, 0o755); err != nil {
 			return "", "", err
 		}
@@ -158,20 +144,17 @@ func prepare(root, installDir, home string) (appDir, nodeExe string, err error) 
 			}
 		}
 	}
-	// Keep Threebot.exe beside its app, so updates leave one shortcut to fix, not two.
 	self, _ := os.Executable()
-	// The installer puts the bundle in installDir itself: never copy the running exe onto itself.
 	if packed := filepath.Join(installDir, "Threebot.exe"); self != "" && !strings.EqualFold(filepath.Clean(self), filepath.Clean(packed)) {
 		_ = copyFile(self, packed)
 	}
 	return installedApp, installedNode, nil
 }
 
-// bundleUpgrades reports whether this exe carries an app that differs from the installed one.
 func bundleUpgrades(root, installDir string) bool {
 	payloadApp := filepath.Join(root, "app")
 	if !fileExists(filepath.Join(payloadApp, "server", "cli.mjs")) {
-		return false // running from the installed copy
+		return false
 	}
 	installed := readVersion(filepath.Join(installDir, "app"))
 	return installed == "" || installed != readVersion(payloadApp)
@@ -185,8 +168,6 @@ func readVersion(appDir string) string {
 	return strings.TrimSpace(string(data))
 }
 
-// replaceTree stages a complete copy next to dst, then swaps it in. A failed copy leaves the old
-// install usable instead of deleting it first; the previous tree is only dropped after the swap.
 func replaceTree(src, dst string) error {
 	parent := filepath.Dir(dst)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
@@ -259,14 +240,13 @@ func copyFile(src, dst string) (err error) {
 			err = closeErr
 		}
 		if err != nil {
-			_ = os.Remove(dst) // never leave a truncated file that looks installed
+			_ = os.Remove(dst)
 		}
 	}()
 	_, err = io.Copy(out, in)
 	return err
 }
 
-// ---------- settings and the T3 token ----------
 
 func writeEnv(home string) error {
 	if err := os.MkdirAll(home, 0o755); err != nil {
@@ -288,8 +268,6 @@ func writeEnv(home string) error {
 	if len(lines) == 1 && lines[0] == "" {
 		lines = nil
 	}
-	// These keys must match the launcher's hardcoded health check. Rewrite them on every run so a
-	// stale PORT from an older install cannot leave the gateway listening somewhere else forever.
 	kept := lines[:0]
 	for _, line := range lines {
 		key, _, found := strings.Cut(line, "=")
@@ -306,7 +284,6 @@ func writeEnv(home string) error {
 	return os.WriteFile(file, []byte(strings.Join(kept, "\n")+"\n"), 0o600)
 }
 
-// quoteEnv keeps a path with spaces readable by the CLI's .env parser.
 func quoteEnv(value string) string {
 	if strings.ContainsAny(value, " #\"'") {
 		return `"` + strings.ReplaceAll(value, `"`, `\"`) + `"`
@@ -353,7 +330,7 @@ func ensureToken(home string) {
 
 func findOnPath(names ...string) string {
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if dir == "" { // an empty PATH entry is the current directory, not a safe search target
+		if dir == "" {
 			continue
 		}
 		for _, name := range names {
@@ -366,9 +343,7 @@ func findOnPath(names ...string) string {
 	return ""
 }
 
-// ---------- shortcuts ----------
 
-// installShortcuts puts Threebot in the Start Menu and makes it survive a reboot, both per user.
 func installShortcuts(installDir, root string) {
 	self, err := os.Executable()
 	if err != nil {
@@ -387,7 +362,6 @@ func installShortcuts(installDir, root string) {
 	}
 	startMenu := filepath.Join(roamingAppData(), "Microsoft", "Windows", "Start Menu", "Programs", "Threebot.lnk")
 	writeShortcut(startMenu, self, "", installDir, icon, appName)
-	// The window carries an explicit AppUserModelID, so the shortcut that opens it must carry the same one.
 	_ = setShortcutAppUserModelID(startMenu, appName)
 	writeShortcut(filepath.Join(roamingAppData(), "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "Threebot.lnk"),
 		self, "--background", installDir, icon, appName+" gateway")
@@ -416,11 +390,7 @@ $s.Save()
 
 func psQuote(value string) string { return "'" + strings.ReplaceAll(value, "'", "''") + "'" }
 
-// ---------- the gateway ----------
 
-// cleanGatewayEnv removes inherited variables that cli.mts would otherwise prefer over the
-// managed .env (it only fills keys that are undefined). The launcher health-checks a fixed port,
-// so a parent shell's PORT or HOST must not move the gateway somewhere else.
 func cleanGatewayEnv() []string {
 	managed := map[string]bool{
 		"PORT": true, "HOST": true, "T3_URL": true, "T3_TOKEN_FILE": true, "THREEBOT_HOME": true,
@@ -455,7 +425,7 @@ func startGateway(appDir, nodeExe, home string) error {
 	cmd.Dir = appDir
 	cmd.Env = append(cleanGatewayEnv(), "THREEBOT_HOME="+home, "THREEBOT_SERVICE=1")
 	cmd.Stdout, cmd.Stderr = log, log
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008} // DETACHED_PROCESS
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008}
 	if err := cmd.Start(); err != nil {
 		log.Close()
 		return err
@@ -471,7 +441,6 @@ func stopGateway(home string) {
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
 	if err != nil || pid <= 0 {
-		// A stale or malformed pid file must never turn into a taskkill on an unrelated process.
 		_ = os.Remove(filepath.Join(home, "gateway.pid"))
 		return
 	}
@@ -503,7 +472,6 @@ func waitHealthy(timeout time.Duration) bool {
 	return false
 }
 
-// ---------- the window ----------
 
 var (
 	user32                                      = syscall.NewLazyDLL("user32.dll")
@@ -532,8 +500,6 @@ var iidIPropertyStore = syscall.GUID{
 	Data4: [8]byte{0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99},
 }
 
-// webviewWindowClass is the Win32 class go-webview2 registers for its window. Matching on class and
-// title together keeps an Explorer window of a folder named "Threebot" from passing as the app.
 const webviewWindowClass = "webview"
 
 type propertyKey struct {
@@ -541,7 +507,6 @@ type propertyKey struct {
 	pid   uint32
 }
 
-// propVariant mirrors PROPVARIANT for a VT_LPWSTR value (24 bytes on 64-bit Windows).
 type propVariant struct {
 	vt        uint16
 	reserved1 uint16
@@ -566,8 +531,6 @@ type iPropertyStore struct {
 	lpVtbl *iPropertyStoreVtbl
 }
 
-// setAppUserModelID stamps PKEY_AppUserModel_ID on a window, so the taskbar groups it under the
-// pinned Threebot shortcut instead of under the browser that drew it.
 func setAppUserModelID(hwnd uintptr, appID string) error {
 	var store *iPropertyStore
 	r1, _, _ := procSHGetPropertyStoreForWindow.Call(hwnd, uintptr(unsafe.Pointer(&iidIPropertyStore)), uintptr(unsafe.Pointer(&store)))
@@ -577,13 +540,11 @@ func setAppUserModelID(hwnd uintptr, appID string) error {
 	return writeAppUserModelID(store, appID)
 }
 
-// setShortcutAppUserModelID stamps the same ID on a saved .lnk (WScript.Shell can't), so the Start
-// Menu entry, a taskbar pin made from it and the window it opens share one taskbar button.
 func setShortcutAppUserModelID(lnk, appID string) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	const coinitApartmentThreaded = 0x2
-	if hr, _, _ := procCoInitializeEx.Call(0, coinitApartmentThreaded); hr == 0 || hr == 1 { // S_OK, S_FALSE
+	if hr, _, _ := procCoInitializeEx.Call(0, coinitApartmentThreaded); hr == 0 || hr == 1 {
 		defer procCoUninitialize.Call()
 	}
 	path, err := syscall.UTF16PtrFromString(lnk)
@@ -599,7 +560,6 @@ func setShortcutAppUserModelID(lnk, appID string) error {
 	return writeAppUserModelID(store, appID)
 }
 
-// writeAppUserModelID sets PKEY_AppUserModel_ID on a property store, commits it and releases it.
 func writeAppUserModelID(store *iPropertyStore, appID string) error {
 	defer syscall.SyscallN(store.lpVtbl.Release, uintptr(unsafe.Pointer(store)))
 
@@ -608,13 +568,13 @@ func writeAppUserModelID(store *iPropertyStore, appID string) error {
 			Data1: 0x9F4C2855, Data2: 0x9F79, Data3: 0x4B39,
 			Data4: [8]byte{0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3},
 		},
-		pid: 5, // PKEY_AppUserModel_ID
+		pid: 5,
 	}
 	ptr, err := syscall.UTF16PtrFromString(appID)
 	if err != nil {
 		return err
 	}
-	pv := propVariant{vt: 31 /* VT_LPWSTR */, pwszVal: ptr}
+	pv := propVariant{vt: 31, pwszVal: ptr}
 	if hr, _, _ := syscall.SyscallN(store.lpVtbl.SetValue, uintptr(unsafe.Pointer(store)), uintptr(unsafe.Pointer(&pkey)), uintptr(unsafe.Pointer(&pv))); hr != 0 {
 		return fmt.Errorf("IPropertyStore.SetValue failed: hr=0x%x", hr)
 	}
@@ -624,7 +584,6 @@ func writeAppUserModelID(store *iPropertyStore, appID string) error {
 	return nil
 }
 
-// iconPath prefers the installed icon and falls back to the one next to this exe.
 func iconPath(installDir string) string {
 	ico := filepath.Join(installDir, "threebot.ico")
 	if !fileExists(ico) {
@@ -635,7 +594,6 @@ func iconPath(installDir string) string {
 	return ico
 }
 
-// setWindowIcon gives a window Threebot's big (Alt+Tab, taskbar) and small (title bar) icons.
 func setWindowIcon(hwnd uintptr, icoPath string) {
 	if !fileExists(icoPath) {
 		return
@@ -659,8 +617,6 @@ func setWindowIcon(hwnd uintptr, icoPath string) {
 	}
 }
 
-// applyWindowBranding waits briefly for the browser's first visible window and gives it Threebot's
-// AppUserModelID, title and icon.
 func applyWindowBranding(pid int, title, icoPath string) {
 	var found uintptr
 	cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
@@ -669,7 +625,7 @@ func applyWindowBranding(pid int, title, icoPath string) {
 		if int(wndPid) == pid {
 			if vis, _, _ := procIsWindowVisible.Call(hwnd); vis != 0 {
 				found = hwnd
-				return 0 // stop enumerating
+				return 0
 			}
 		}
 		return 1
@@ -689,8 +645,6 @@ func applyWindowBranding(pid int, title, icoPath string) {
 	}
 }
 
-// windowArgs builds Chromium flags to run Threebot in standalone app mode with an
-// isolated browser profile and first-run prompts disabled.
 func windowArgs(home string) []string {
 	browserDir := filepath.Join(home, "browser")
 	return []string{
@@ -705,7 +659,6 @@ func windowArgs(home string) []string {
 	}
 }
 
-// existingWindow finds an open Threebot WebView2 window, or returns 0.
 func existingWindow() uintptr {
 	class, err := syscall.UTF16PtrFromString(webviewWindowClass)
 	if err != nil {
@@ -725,8 +678,6 @@ func existingWindow() uintptr {
 	return hwnd
 }
 
-// activateExistingWindow brings an open Threebot window to the front, so a second click on the
-// pinned icon doesn't start a second copy.
 func activateExistingWindow() bool {
 	hwnd := existingWindow()
 	if hwnd == 0 {
@@ -738,8 +689,6 @@ func activateExistingWindow() bool {
 	return true
 }
 
-// closeExistingWindow asks an open Threebot window to close and waits for its launcher to exit, so
-// an update can replace the Threebot.exe that process is running from.
 func closeExistingWindow(timeout time.Duration) {
 	hwnd := existingWindow()
 	if hwnd == 0 {
@@ -761,8 +710,6 @@ func closeExistingWindow(timeout time.Duration) {
 	_, _ = syscall.WaitForSingleObject(handle, uint32(timeout/time.Millisecond))
 }
 
-// webView2Installed reports whether the Evergreen WebView2 runtime (or a matching Edge channel) is
-// present. go-webview2 exits the process on a failed environment, so check before trying it.
 func webView2Installed() bool {
 	installed, err := webviewloader.GetInstalledVersion()
 	return err == nil && installed != ""
@@ -798,8 +745,6 @@ func openWebView2Window(installDir, home string) (err error) {
 		},
 	})
 	if w == nil {
-		// go-webview2 shows its window before embedding the browser and leaves it behind when that
-		// fails; remove it so the fallback window isn't joined by an empty one.
 		if hwnd := existingWindow(); hwnd != 0 {
 			procDestroyWindow.Call(hwnd)
 		}
@@ -825,10 +770,7 @@ func openChromiumWindow(installDir, home string) error {
 			continue
 		}
 		cmd := exec.Command(exe, args...)
-		// No HideWindow here: Chromium applies the launcher's STARTUPINFO to its first window.
 		if err := cmd.Start(); err == nil {
-			// Brand the window with Threebot's AppUserModelID and icon, then release the process: the
-			// window outlives this launcher, so Threebot.exe can be updated later.
 			applyWindowBranding(cmd.Process.Pid, windowTitle, icoPath)
 			_ = cmd.Process.Release()
 			return nil
@@ -839,10 +781,6 @@ func openChromiumWindow(installDir, home string) error {
 	return cmd.Start()
 }
 
-// openWindow displays Threebot. It first attempts to open a native Win32 window hosting
-// the embedded WebView2 runtime (Solution B). This gives a native window 100% owned by
-// Threebot.exe, keeping the taskbar icon permanently bound to Threebot and displaying
-// Threebot's jump list. If WebView2 is unavailable, it falls back to Chromium app mode.
 func openWindow(installDir, home string) error {
 	if err := openWebView2Window(installDir, home); err == nil {
 		return nil
@@ -863,10 +801,7 @@ func chromiumCandidates() []string {
 	return out
 }
 
-// ---------- diagnostics ----------
 
-// fail tells the user what broke even when the exe was started from Explorer, which swallows stderr.
-// A background autostart stays silent: nobody is there to dismiss a dialog.
 func fail(err error, background bool) {
 	if background {
 		return
@@ -875,8 +810,6 @@ func fail(err error, background bool) {
 	os.Exit(1)
 }
 
-// diagnostic includes the tail of the gateway log, so a missing token or a bad .env says what
-// actually happened instead of only reporting "gateway didn't answer".
 func diagnostic(logPath string) string {
 	data, err := os.ReadFile(logPath)
 	if err != nil || len(data) == 0 {

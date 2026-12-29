@@ -36,7 +36,6 @@ test('a picture is fetched once, kept, and comes back from the device when the g
   assert.equal(again, online, 'a kept picture is not requested or signed twice');
   assert.deepEqual(requests, ['/t3/assets/pic-1?sig=abc']);
 
-  // Offline: the RPC that issues the URL fails, and the copy answers instead.
   const offline = await assetSource(async () => { throw new TypeError('Failed to fetch'); }, key);
   assert.equal(offline, online, 'the same object URL serves the last copy');
   assert.equal(await localAssetUrl(key), offline);
@@ -104,7 +103,6 @@ test('a deleted conversation takes the pictures it showed with it, and a late fe
   app.revokeAssetHandles(gone);
   assert.equal(await readAsset(key, storedBytes), null, 'owned by the conversation, so it goes with it');
   assert.notEqual(await localAssetUrl(key), drawn, 'and its handle is no longer handed out');
-  // A fetch that started before the deletion lands afterwards.
   const late = await assetSource(async () => '/t3/assets/pic-deleted?sig=2', key, { owner: 'view:thread-with-picture' });
   assert.equal(await readAsset(key, storedBytes), null, 'the deleted conversation does not get its picture back');
   assert.equal(late, '/t3/assets/pic-deleted?sig=2', 'and no handle to unkept bytes is handed out');
@@ -146,7 +144,6 @@ test('a picture never outlives the conversation copy that showed it, even when t
   await app.writeView(view('thread-oldest'));
   const drawn = await assetSource(async () => '/t3/assets/evicted-owner-pic', key, { owner: 'view:thread-oldest' });
   assert.match(String(drawn), /^blob:/);
-  // Eight newer conversations push the oldest out of its budget.
   for (let index = 0; index < 8; index++) await app.writeView(view(`thread-newer-${index}`));
   assert.equal(await app.readView('thread-oldest'), null);
   assert.equal(await readAsset(key, storedBytes), null, 'its picture went with it');
@@ -169,12 +166,10 @@ test('replacing a kept picture whose owner has expired drops the old copy too', 
   const real = Date.now;
   const day = 24 * 60 * 60 * 1000;
   const key = assetKey({ _tag: 'workspace-file', threadId: 'thread-ageing', path: 'charts/replaced.png' })!;
-  // The conversation copy is nearly a month old; its picture was kept today.
   Date.now = () => real() - 29.5 * day;
   try { await app.writeView({ v: 1, key: 'thread-ageing', savedAt: Date.now(), thread: null, items: [], runs: [], requests: [], subagents: [], historyCursor: null, hasMoreHistory: false }); } finally { Date.now = real; }
   await assetSource(async () => '/t3/assets/replaced-pic', key, { owner: 'view:thread-ageing' });
   app.resetAssetCopies();
-  // A day later the conversation copy has expired while the picture is still fresh; it is fetched again.
   Date.now = () => real() + day;
   try {
     assert.equal(await assetSource(async () => '/t3/assets/replaced-pic?again', key, { owner: 'view:thread-ageing' }), '/t3/assets/replaced-pic?again');

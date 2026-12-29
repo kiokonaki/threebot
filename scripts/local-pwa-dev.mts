@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Two local frontend origins over the existing disposable gateway/runtime fixture.
 import { spawn } from 'node:child_process';
 import type { Server } from 'node:http';
 import { createRequire } from 'node:module';
@@ -22,7 +21,6 @@ const HELP = `Usage: node scripts/local-pwa-dev.mts [options]
 Fixture data only. No live-runtime mode or credentials are used.
 Build web/dist first, or use --build. Type restart, reset, or quit while running.`;
 
-// Vite is loaded from web/ at run time, so its types aren't available here; these are the parts used.
 interface ViteDevServerLike { httpServer: Server; listen(): Promise<unknown>; close(): Promise<void> }
 interface ViteApi {
   createServer(config: object): Promise<ViteDevServerLike>;
@@ -73,7 +71,6 @@ export async function startLocalPwaDev({ pwaPort = 43780, hmrPort = 5180, scenar
   let vite: ViteDevServerLike | undefined;
   let closing: Promise<void> | undefined;
   const close = () => closing ??= (async () => {
-    // Both servers are owned by this invocation. Always try to close both.
     const results = await Promise.allSettled([vite?.close(), fixture.close()]);
     const failure = results.find((result) => result.status === 'rejected');
     if (failure) throw failure.reason;
@@ -87,12 +84,10 @@ export async function startLocalPwaDev({ pwaPort = 43780, hmrPort = 5180, scenar
       ...loaded.config,
       configFile: false,
       root: web,
-      // Do not load local .env files or export inherited VITE_* values to this fixture frontend.
       envDir: false,
       envPrefix: [],
       server: {
         host: '127.0.0.1', port: hmrPort, strictPort: true, open: false,
-        // Replace, rather than merge, existing BOT_GATEWAY/BOT_SESSION proxy configuration.
         proxy: {
           '/api': { target: fixture.url, changeOrigin: true },
           '/t3': { target: fixture.url, changeOrigin: true, ws: true },
@@ -154,7 +149,6 @@ async function main() {
   input.on('line', (line) => {
     const command = line.trim();
     if (stopping) return;
-    // By now stop is the async one assigned above.
     if (command === 'quit' || command === 'q') { void (stop() as Promise<void>).catch(fail); return; }
     queue = queue.then(async () => {
       if (command === 'restart') await loop.fixture.restart();

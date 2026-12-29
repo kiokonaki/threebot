@@ -33,7 +33,6 @@ test("a turn run by the person, a routine or another Bot is classified so", () =
   assert.equal(agent!.source, "bot");
   const [server] = turnsFromProjection(projection({ messages: [{ id: "msg1", creationSource: "server" }] }), { bot: "scout", timeZone: "UTC" });
   assert.equal(server!.source, "bot");
-  // A run whose message is missing counts as the person's, not a Bot's.
   const [lost] = turnsFromProjection(projection({ runs: [] }), { bot: "scout", timeZone: "UTC" });
   assert.equal(lost!.source, "you");
 });
@@ -45,14 +44,12 @@ test("the turn's reported model wins, then the run's, then unknown", () => {
   assert.equal(noReport[0]!.model, "fallback-model");
   const noRun = turnsFromProjection(projection({ attempts: [], runs: [], providerTurns: [{ id: "t1", runAttemptId: "a9", completedAt: "2026-11-16T10:00:00Z", turnTokenUsage: { inputTokens: 1, outputTokens: 1 } }] }), { bot: "s" });
   assert.equal(noRun[0]!.model, "unknown");
-  // A junk model name is dropped and the run's model is used instead.
   const junk = turnsFromProjection(projection({ providerTurns: [{ id: "t1", runAttemptId: "a1", completedAt: "2026-11-16T10:00:00Z", turnTokenUsage: { ...tokens, models: ["not a model!"] } }] }), { bot: "s" });
   assert.equal(junk[0]!.model, "fallback-model");
 });
 
 test("subagent usage rides on the turn's counts, junk ignored", () => {
   const withOther = turnsFromProjection(projection({ providerTurns: [{ id: "t1", runAttemptId: "a1", completedAt: "2026-11-16T10:00:00Z", turnTokenUsage: { ...tokens, otherUsage: { inputTokens: 7, outputTokens: 3 } } }] }), { bot: "s" })[0]!;
-  // inputTokens 10 include 2 cached and 1 cache write, so 7 are uncached; the subagent adds 7.
   assert.deepEqual([withOther.input, withOther.output], [14, 8]);
   assert.deepEqual([withOther.cached, withOther.cacheWrite], [2, 1]);
   const badOther = turnsFromProjection(projection({ providerTurns: [{ id: "t1", runAttemptId: "a1", completedAt: "2026-11-16T10:00:00Z", turnTokenUsage: { ...tokens, otherUsage: { inputTokens: -4, outputTokens: "3" } } }] }), { bot: "s" })[0]!;
@@ -81,7 +78,6 @@ test("a turn is bucketed on the day it finished, in the reader's zone", () => {
   const p = projection({ providerTurns: [{ id: "t1", runAttemptId: "a1", completedAt: "2026-11-16T23:30:00Z", turnTokenUsage: { ...tokens } }] });
   assert.equal(turnsFromProjection(p, { bot: "s", timeZone: "Europe/Istanbul" })[0]!.day, "2026-11-17");
   assert.equal(turnsFromProjection(p, { bot: "s", timeZone: "UTC" })[0]!.day, "2026-11-16");
-  // An unusable zone falls back to UTC rather than throwing.
   assert.equal(turnsFromProjection(p, { bot: "s", timeZone: "Not/AZone" })[0]!.day, "2026-11-16");
 });
 
@@ -160,12 +156,10 @@ test("the ledger file is written atomically, 0600, and reads back", async () => 
   try {
     await h.ledger.add([entry({})]);
     await h.ledger.save();
-    // Windows has no POSIX modes; its file ACLs come from the user's profile directory.
     if (process.platform !== "win32") {
       assert.equal(((await stat(h.file)).mode & 0o777), 0o600);
       assert.equal((await stat(path.join(h.dir, "usage")).then((s) => s.mode & 0o777)), 0o700);
     }
-    // Counts only: nothing but the entry fields is stored.
     const saved = JSON.parse(await readFile(h.file, "utf8"));
     assert.deepEqual(Object.keys(saved).sort(), ["entries", "since", "version"]);
     assert.deepEqual(Object.keys(saved.entries[0]).sort(), ["bot", "cacheWrite", "cached", "day", "input", "key", "model", "output", "source"]);
@@ -221,7 +215,6 @@ test("transcript roots map to provider labels, never to a path", () => {
 test("usage-summary buckets become per-account totals without their paths", () => {
   const accounts = accountsFromBuckets([
     { sourcePath: "/home/u/.claude/projects/abc", totals: { uncachedInputTokens: 10, cachedInputTokens: 2, cacheCreationTokens: 1, outputTokens: 5 }, costUsd: 0.5, unpricedRecords: 2 },
-    // Reasoning is already part of output, so it is not added again.
     { sourcePath: "/home/u/.claude/projects/def", totals: { uncachedInputTokens: 4, outputTokens: 1, reasoningTokens: 1 }, costUsd: 0.25 },
     { provider: "gemini", totals: { uncachedInputTokens: 3, outputTokens: 2 }, costUsd: -1 },
     { provider: "   ", totals: { uncachedInputTokens: 1 } },
@@ -238,7 +231,6 @@ test("usage-summary buckets become per-account totals without their paths", () =
 
 test("the scan watermark stops below the oldest thread a pass didn't read", () => {
   assert.equal(nextScanWatermark(100, [{ updatedAt: 300, read: true }, { updatedAt: 200, read: true }]), 300);
-  // A newer thread read fine must not carry the mark past an older one that failed or was over the cap.
   assert.equal(nextScanWatermark(100, [{ updatedAt: 300, read: true }, { updatedAt: 200, read: false }, { updatedAt: 150, read: true }]), 150);
   assert.equal(nextScanWatermark(100, [{ updatedAt: 200, read: true }, { updatedAt: 200, read: false }]), 199);
   assert.equal(nextScanWatermark(100, [{ updatedAt: 101, read: false }]), 100);

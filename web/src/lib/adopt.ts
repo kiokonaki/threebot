@@ -1,9 +1,5 @@
 import type { ThreadShell } from "./types";
 
-/**
- * The threads a Bot made from a project could take as its main conversation: the project's top-level,
- * unarchived threads in the project's own folder (a thread in a separate worktree wouldn't see the Bot's files), newest first.
- */
 export function mainThreadChoices(threads: ThreadShell[], projectId: string, workspaceRoot?: string) {
   const strip = (p: string) => p.replace(/\/+$/, "");
   return threads

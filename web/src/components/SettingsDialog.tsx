@@ -208,7 +208,6 @@ function General({ s, accountOnly = false }: { s: Settings; accountOnly?: boolea
   );
 }
 
-/** In General on desktop, and on their own as Models from the Settings overview (the only way in on a phone). */
 function ModelRows({ s }: { s: Settings }) {
   const save = useContext(SettingsSave);
   return <>
@@ -225,13 +224,11 @@ const MODEL_LABELS: Record<string, string> = {
   "gpt-4o-transcribe": "gpt-4o-transcribe (phrase by phrase)",
 };
 
-/** Dictation through OpenAI or Gemini. The gateway keeps the key encrypted and never sends it back. */
 function CloudDictationRows() {
   const [state, setState] = useState<CloudTranscription | null>(null);
   const [failed, setFailed] = useState(false);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
-  // What the menu shows: a provider can be picked before its key is saved and it can be turned on.
   const [picked, setPicked] = useState<CloudProvider | null | undefined>(undefined);
   useEffect(() => { cloudTranscription().then(setState, () => setFailed(true)); }, []);
   const apply = async (patch: CloudTranscriptionPatch) => {
@@ -264,7 +261,6 @@ function CloudDictationRows() {
   </>;
 }
 
-/** Only T3 Code servers that advertise transcription (0.1.8 nightly and later) offer this. */
 function T3DictationRow() {
   const available = useApp((state) => state.runtimeFeatures.voiceTranscription);
   const voiceSettings = useVoiceSettings();
@@ -285,7 +281,6 @@ function BackupModelRow() {
   </Row>;
 }
 
-/** Draws new avatar objects. Automatic is a fast model from what T3 offers; see lib/avatarDrawing. */
 function AvatarDrawingModelRow({ s }: { s: Settings }) {
   const save = useContext(SettingsSave);
   const providers = useApp((state) => state.providers);
@@ -359,7 +354,6 @@ function RuleEditor({ draft, setDraft, commit, cancel, placeholder }: { placehol
   );
 }
 
-/** Why this device cannot enable push, in the order the browser hits the walls. */
 function pushBlocker(status: PushDeviceStatus): string {
   if (!status.secure) return "Push needs HTTPS. Open Threebot through its HTTPS address (Tailscale or Cloudflare).";
   if (!status.supported) {
@@ -380,8 +374,6 @@ function NotificationsPane() {
   const [problem, setProblem] = useState("");
   const refresh = async () => {
     const device = await pushDeviceStatus();
-    // On only when the gateway confirms it holds this endpoint: one it refused, forgot or can't be
-    // asked about shows Off, and the switch can register it again.
     let registered = false;
     try {
       const response = await fetch(`/api/push${device.endpoint ? `?endpoint=${encodeURIComponent(device.endpoint)}` : ""}`, { cache: "no-store" });
@@ -390,7 +382,7 @@ function NotificationsPane() {
         if (typeof body.devices === "number") setDevices(body.devices);
         registered = body.registered === true;
       }
-    } catch { /* the device count is informational */ }
+    } catch {  }
     setStatus({ ...device, subscribed: device.subscribed && registered });
   };
   useEffect(() => { void refresh(); }, []);
@@ -488,7 +480,6 @@ function Permissions({ s }: { s: Settings }) {
   );
 }
 
-/** Experimental features, each with its own switch. Saved on the server: they change what Bots get. */
 const BETA_FEATURES = [
   { key: "projects", title: "Projects board", desc: "A live board of your projects, to-dos, machines and what runs where, kept up to date by you and your Bots." },
   { key: "settleBotThreads", title: "Settle Bot threads in T3 Code", desc: "Keeps T3 Code's sidebar for your own threads. Bot threads, their subagents and their routines are settled once they go quiet; a new message wakes one as usual. Threebot still shows every Bot." },
@@ -558,7 +549,6 @@ function Computer() {
   );
 }
 
-/** Settings → Bots: every Bot and its folder; projects can become Bots here, and Bots made from projects can turn back. */
 function BotsPane() {
   const bots = useApp((s) => s.bots);
   const list = Object.values(bots).sort((a, b) => a.createdAt.localeCompare(b.createdAt));

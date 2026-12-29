@@ -11,11 +11,8 @@ export type RoutineCreationSource = "web" | "mobile" | "mcp" | "provider" | "ser
 export type RoutineTask = Omit<ScheduledTask, "schedule"> & { schedule: RoutineSchedule; workspaceStrategy: WorkspaceStrategy; modelSelection: ModelSelection; runtimeMode: "approval-required" | "auto-accept-edits" | "full-access" | "auto"; interactionMode: "default" | "plan"; createdBy?: RoutineActor; creationSource?: RoutineCreationSource; lastRunError?: string | null; webhook?: { path: string; url: string | null; hasSecret: boolean } };
 export type RoutineInput = Pick<RoutineTask, "title" | "prompt" | "enabled" | "schedule" | "projectId" | "threadId" | "workspaceStrategy" | "modelSelection" | "runtimeMode" | "interactionMode"> & { threadMode?: ThreadMode; id?: string; requireExisting?: boolean; commandId: string; createdBy: RoutineActor; creationSource: RoutineCreationSource };
 export type ThreadMode = NonNullable<ScheduledTask["threadMode"]>;
-/** The id prefix of a conversation Threebot started for a routine of its own. */
 export const ROUTINE_THREAD_PREFIX = "threebot-routine:";
-/** Where T3 will run it: the Bot's chat, a conversation of its own, or one it creates on the first (or every) run. */
 export type RoutineDestination = "chat" | "own" | "own-pending" | "new-thread";
-/** As T3 reads it: servers before thread modes omit it, and their bound tasks continue the conversation. */
 export function threadMode(task: Pick<ScheduledTask, "threadId" | "threadMode">): ThreadMode { return task.threadMode ?? (task.threadId === null ? "new_thread" : "continue"); }
 const record = (v: unknown): Record<string, unknown> => {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("Incomplete routine data; reconnect before editing.");
@@ -92,11 +89,9 @@ function sameModel(left: ModelSelection, right: ModelSelection | null | undefine
   const normalize = (options: ModelSelection["options"]) => (options ?? []).map((o) => `${o.id}:${String(o.value)}`).sort().join("|");
   return normalize(left.options) === normalize(right.options);
 }
-/** A save that changes one thing and keeps everything else T3 stored, including who created the routine. */
 export function routineSaveInput(task: RoutineTask, patch: { modelSelection?: ModelSelection; threadId?: string; threadMode?: ThreadMode; workspaceStrategy?: WorkspaceStrategy } = {}): RoutineInput {
   return { id: task.id, requireExisting: true, commandId: uuid(), title: task.title, prompt: task.prompt, enabled: task.enabled, schedule: task.schedule, projectId: task.projectId, threadId: patch.threadId ?? task.threadId, ...((patch.threadMode ?? task.threadMode) ? { threadMode: patch.threadMode ?? task.threadMode } : {}), workspaceStrategy: patch.workspaceStrategy ?? task.workspaceStrategy, modelSelection: patch.modelSelection ?? task.modelSelection, runtimeMode: task.runtimeMode, interactionMode: task.interactionMode, createdBy: task.createdBy ?? "user", creationSource: task.creationSource ?? "web" };
 }
-/** The model a Bot's chat runs on, wherever the block shows it. */
 export function chatModelFrom(bot: Bot, thread: ThreadShell | undefined, project: ProjectShell | undefined): ModelSelection | null {
   return thread?.modelSelection ?? project?.defaultModelSelection ?? bot.model ?? null;
 }
@@ -104,12 +99,6 @@ export function chatModelSelection(bot: Bot): ModelSelection | null {
   const state = useApp.getState();
   return chatModelFrom(bot, bot.mainThreadId ? state.threads[bot.mainThreadId] : undefined, bot.projectId ? state.projects[bot.projectId] : undefined);
 }
-/**
- * Sets the model this routine runs on. T3 models belong to threads, so picking a model for a routine
- * that shares the Bot's chat moves it to a conversation of its own, created with that model; one that
- * already has its own conversation changes that thread's model. A task T3 will start a thread for
- * only needs its stored selection. Returns null when the pick matches the chat and nothing moved.
- */
 export async function setRoutineModel(task: ScheduledTask, bot: Bot, selection: ModelSelection): Promise<RoutineTask | null> {
   const existing = parseRoutineTask(task);
   const destination = routineDestination(existing, bot);
@@ -117,17 +106,14 @@ export async function setRoutineModel(task: ScheduledTask, bot: Bot, selection: 
     const chatModel = chatModelSelection(bot);
     if (sameModel(selection, chatModel)) return null;
     if (!bot.projectId) throw new Error("This Bot needs a T3 project before a routine can have its own conversation.");
-    // Keep what the routine could do yesterday: a bound run uses the chat's modes, not the task's snapshot.
     const chat = bot.mainThreadId ? useApp.getState().threads[bot.mainThreadId] : undefined;
     const runtimeMode = (chat?.runtimeMode as RoutineTask["runtimeMode"] | undefined) ?? existing.runtimeMode;
     const interactionMode = (chat?.interactionMode as RoutineTask["interactionMode"] | undefined) ?? existing.interactionMode;
-    // The id marks it as the routine's own conversation, so the chat knows whose runs to report.
     const launched = record(await t3.call<unknown>("orchestration.launchThread", { commandId: uuid(), threadId: `${ROUTINE_THREAD_PREFIX}${uuid()}`, projectId: bot.projectId, title: existing.title, modelSelection: selection, runtimeMode, interactionMode, workspaceStrategy: { type: "root" } }));
     const threadId = nonempty(launched.threadId);
     try {
       return await saveRoutine(routineSaveInput(existing, { threadId, threadMode: threadMode(existing), workspaceStrategy: { type: "root" }, modelSelection: selection }));
     } catch (cause) {
-      // The routine stayed in the chat; keep the thread this attempt created out of the way.
       await t3.dispatch({ type: "thread.archive", threadId }).catch(() => {});
       throw cause;
     }
@@ -138,7 +124,6 @@ export async function setRoutineModel(task: ScheduledTask, bot: Bot, selection: 
   }
   return saveRoutine(routineSaveInput(existing, { modelSelection: selection }));
 }
-/** Moves a routine back into the Bot's chat; its old conversation stays in T3. */
 export async function moveRoutineToChat(task: ScheduledTask, bot: Bot): Promise<RoutineTask> {
   const existing = parseRoutineTask(task);
   if (routineDestination(existing, bot) !== "own") throw new Error("This routine already runs in the chat.");
@@ -147,7 +132,6 @@ export async function moveRoutineToChat(task: ScheduledTask, bot: Bot): Promise<
 }
 function reconcile(task: RoutineTask) { useApp.setState((s) => ({ tasks: s.tasks.some((t) => t.id === task.id) ? s.tasks.map((t) => t.id === task.id ? task : t) : [...s.tasks, task] })); return task; }
 export async function saveRoutine(input: RoutineInput) { const result = record(await t3.call<unknown>("scheduledTasks.upsert", input)); return reconcile(parseRoutineTask(result.task)); }
-/** Runs keep posting in the same thread; a fresh session drops the earlier conversation from the model's context. Needs T3's `scheduledTaskThreadModes`. */
 export async function changeRoutineFreshSession(task: ScheduledTask, bot: Bot, fresh: boolean) {
   const existing = parseRoutineTask(task);
   if (threadMode(existing) === "new_thread") throw new Error("This routine starts a new conversation each run.");
@@ -178,7 +162,6 @@ export async function routineHistory(id: string, signal: AbortSignal): Promise<{
 export async function webhookDeliveries(id: string) {
   const result = record(await t3.call<unknown>("scheduledTasks.listWebhookDeliveries", { id, acceptAnyOutcome: true }));
   if (!Array.isArray(result.deliveries)) throw new Error("Webhook diagnostics unavailable");
-  // Deliberately exclude bodies, query strings, headers, rendered prompts and errors.
   return result.deliveries.map((v) => { const d = record(v); return { id: nonempty(d.id), at: string(d.receivedAt), outcome: string(d.outcome), verified: d.signatureVerified === true }; });
 }
 export async function copyWebhookUrl(task: ScheduledTask) {

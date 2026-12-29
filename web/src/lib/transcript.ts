@@ -5,8 +5,6 @@ import { botDelivery, shortToolName } from "./botMessages";
 import { questionAnswerMessageId } from "./runtimeRequests";
 import { parseReply } from "./reply";
 
-// Turns T3 turn items into chat entries: bubbles, cards and
-// a few centered event lines. Raw tool activity stays hidden.
 
 export type Entry =
   | { kind: "date"; id: string; label: string }
@@ -34,12 +32,9 @@ type Ctx = {
   botsByThread: Map<string, Bot>;
   tasks: ScheduledTask[];
   requests: Record<string, RuntimeRequest>;
-  /** Vault login id → its site, for "Filling vault login for …" lines. */
   vaultSites?: Record<string, string>;
   voiceCalls?: { at: string; seconds: number }[];
-  /** First message on a new model or effort → the divider above it. */
   modelSwitches?: Map<string, string>;
-  /** A routine's last report, shown as a line in the Bot's chat without waking it. */
   routineReports?: { id: string; at: string; title: string; summary: string; threadId: string; failed: boolean }[];
 };
 
@@ -82,7 +77,6 @@ const effortName = (value: unknown) => {
   return effort === "xhigh" ? "Extra high" : `${effort[0]?.toUpperCase() ?? ""}${effort.slice(1)}`;
 };
 
-/** Every run records its model, so this works on any T3 and for old conversations too. */
 export function modelSwitches(runs: Run[], modelName: (selection: ModelSelection) => string) {
   const switches = new Map<string, string>();
   const ordered = runs.filter((run) => run.status !== "queued" && run.modelSelection && run.userMessageId).sort((a, b) => a.ordinal - b.ordinal);
@@ -99,11 +93,6 @@ export function modelSwitches(runs: Run[], modelName: (selection: ModelSelection
   return switches;
 }
 
-/**
- * Some agents (Antigravity) send the command under a name T3 doesn't read, so the approval's
- * prompt is only the tool's title ("Ran command"). The command item for the same native tool
- * call carries the command as `input`; show that instead.
- */
 function withCommandText(approval: TurnItem, commandInputs: Map<string, { input: string; title: string | null } | null>): TurnItem {
   if (approval.requestKind !== "command" || approval.nativeItemRef?.driver !== "antigravity") return approval;
   const key = commandKey(approval);
@@ -112,7 +101,6 @@ function withCommandText(approval: TurnItem, commandInputs: Map<string, { input:
   return { ...approval, prompt: tool.input };
 }
 
-/** One tool call: same run, same driver, same native id. A card the user approves must never borrow another call's command. */
 function commandKey(item: TurnItem): string | null {
   const ref = item.nativeItemRef;
   return typeof ref?.nativeId === "string" && ref.nativeId ? JSON.stringify([item.runId ?? null, ref.driver ?? null, ref.nativeId]) : null;
@@ -120,7 +108,6 @@ function commandKey(item: TurnItem): string | null {
 
 export function buildEntries(items: TurnItem[], ctx: Ctx): Entry[] {
   const sorted = [...items].sort((a, b) => a.ordinal - b.ordinal || (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
-  // null marks an ambiguous key (two command items for one call): such approvals keep their own text.
   const commandInputs = new Map<string, { input: string; title: string | null } | null>();
   for (const item of items) {
     const key = commandKey(item);
@@ -128,8 +115,6 @@ export function buildEntries(items: TurnItem[], ctx: Ctx): Entry[] {
       commandInputs.set(key, commandInputs.has(key) ? null : { input: item.input, title: item.title });
     }
   }
-  // T3 can append the resumed message before the question's answer update.
-  // Fold only messages whose answer card is actually present, in any order.
   const answeredMessages = new Set(items.flatMap((item) => {
     const id = questionAnswerMessageId(item);
     return id ? [id] : [];
@@ -155,7 +140,6 @@ export function buildEntries(items: TurnItem[], ctx: Ctx): Entry[] {
         const at = i.startedAt ?? i.updatedAt;
         const switched = ctx.modelSwitches?.get(i.messageId);
         if (switched) out.push({ kind: "model-switch", id: `model-${i.id}`, text: switched });
-        // T3 marks where a fresh session began (`/clear`, or a routine that starts fresh each run).
         if (i.freshContext === true) out.push({ kind: "model-switch", id: `fresh-${i.id}`, text: "New session" });
         if (i.scheduledTaskId) {
           const task = ctx.tasks.find((t) => t.id === i.scheduledTaskId);
@@ -188,7 +172,6 @@ export function buildEntries(items: TurnItem[], ctx: Ctx): Entry[] {
           break;
         }
         stamp(at, i.id);
-        // T3 inlines attachment references as markdown images; the attachments render on their own.
         const { quote, text } = parseReply((i.text ?? "")
           .replace(/!\[[^\]]*\]\(t3-context:\/\/[^)]*\)/g, "")
           .replace(/^Ultrathink:\s*/i, "")
@@ -200,7 +183,6 @@ export function buildEntries(items: TurnItem[], ctx: Ctx): Entry[] {
         if (!i.text && !(i.attachments?.length > 0)) break;
         const at = i.startedAt ?? i.updatedAt;
         stamp(at, i.id);
-        // Split on blank-line-separated "message breaks" the agent marks with a lone '---'? Keep one bubble per message.
         out.push({ kind: "bot", id: i.id, text: i.text ?? "", at, streaming: Boolean(i.streaming), attachments: i.attachments ?? [], runId: i.runId });
         break;
       }
@@ -229,7 +211,6 @@ export function buildEntries(items: TurnItem[], ctx: Ctx): Entry[] {
       case "file_change": {
         if (i.status !== "completed") break;
         const p = relPath(String(i.fileName ?? ""), ctx.bot.workspaceRoot);
-        // A Bot made from a project keeps its memory and library in .bot/.
         const own = ctx.bot.adopted ? ".bot/" : "";
         const other = /\/([a-z0-9][a-z0-9-]*)\/\.bot\/bot\.json$/.exec(String(i.fileName ?? ""));
         if (p !== ".bot/bot.json" && other && /createdBy/.test(String(i.newStr ?? i.diffStr ?? ""))) {
@@ -300,7 +281,6 @@ export function buildEntries(items: TurnItem[], ctx: Ctx): Entry[] {
         break;
     }
   }
-  // A run that showed a page inline doesn't also need a card for the copy it saved to the Library.
   const pageRuns = new Set(out.flatMap((e) => (e.kind === "page" ? [items.find((i) => i.id === e.id)?.runId] : [])).filter(Boolean));
   const entries = out.filter((e) => !(e.kind === "file" && e.path.endsWith(".html") && pageRuns.has(e.item.runId)));
   for (const call of ctx.voiceCalls ?? []) {
@@ -314,7 +294,6 @@ export function buildEntries(items: TurnItem[], ctx: Ctx): Entry[] {
   return entries;
 }
 
-/** A tool's output as text, whatever shape the runtime stored it in (escaped JSON included). */
 function outputText(i: TurnItem): string {
   const o = i.output;
   if (o == null) return "";
@@ -322,7 +301,6 @@ function outputText(i: TurnItem): string {
   return s.replace(/\\"/g, '"');
 }
 
-/** html_render stores the page as an attachment and reports its height at several widths. */
 function pageOf(i: TurnItem): { attachmentId: string; title?: string; height?: number; heights?: [number, number][] } | null {
   let out = i.output;
   if (typeof out === "string") {
@@ -345,7 +323,6 @@ function findRequest(reqs: Record<string, RuntimeRequest>, requestId: string | u
   return reqs[requestId] ?? Object.values(reqs).find((r) => r.id.endsWith(requestId) || requestId.endsWith(r.id));
 }
 
-// ---------- working status ----------
 const THINKING = ["Thinking it through", "Mulling it over", "Putting it together"];
 const GENERIC = ["Working on it", "Making progress", "Chipping away", "Getting it done"];
 const PHRASES: [RegExp, string[]][] = [
@@ -360,7 +337,6 @@ const PHRASES: [RegExp, string[]][] = [
   [/read|file/, ["Reading the file", "Doing some reading"]],
 ];
 
-/** Candidate phrases for the live activity line; the chat rotates through them. */
 export function workingPhrases(items: TurnItem[], runId: string | null): string[] {
   if (!runId) return THINKING;
   const active = items.filter((i) => i.runId === runId).sort((a, b) => b.ordinal - a.ordinal);

@@ -18,11 +18,9 @@ type Zip = { read: (name: string) => Promise<Uint8Array | null> };
 type ZipEntry = { name: string; flags: number; method: number; packed: number; size: number; offset: number };
 
 const MB = 1024 * 1024;
-/** Compressed bytes inflated per step; one step of a maximally compressed stream yields about 16 MB. */
 const INFLATE_STEP = 16 * 1024;
 const notOffice = (label: string) => new OfficeFileError(`This isn't a readable ${label} file. It may be password-protected, damaged or in an older format.`);
 
-/** The central directory, which is authoritative for names and sizes. ZIP64 is refused: Office files under 100 MB never need it. */
 function zipEntries(data: Uint8Array, label: string): ZipEntry[] {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const floor = Math.max(0, data.length - 22 - 0xffff);
@@ -44,10 +42,6 @@ function zipEntries(data: Uint8Array, label: string): ZipEntry[] {
   return entries;
 }
 
-/**
- * Inflates one part into a buffer of its declared size. The output is checked after every small step, so a part that
- * declares a few bytes but expands a thousandfold is refused within one step instead of tying up the page while it inflates.
- */
 function inflateEntry(data: Uint8Array, entry: ZipEntry, label: string): Uint8Array {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const at = entry.offset;
@@ -80,7 +74,6 @@ function inflateEntry(data: Uint8Array, entry: ZipEntry, label: string): Uint8Ar
   return out;
 }
 
-/** Declared sizes bound memory: each part inflates into a buffer of its declared size and is refused if it runs past it. */
 async function openZip(data: Uint8Array, label: string): Promise<Zip> {
   if (data.byteLength > OFFICE_LIMITS.totalBytes) throw new OfficeFileError(`This file is larger than ${OFFICE_LIMITS.totalBytes / MB} MB, so it isn't previewed.`);
   const names = new Map<string, ZipEntry>();
@@ -106,7 +99,6 @@ async function openZip(data: Uint8Array, label: string): Promise<Zip> {
 
 function parseXml(bytes: Uint8Array, label: string): Document {
   const text = new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8").decode(bytes);
-  // Office parts never declare a DTD; refusing one rules out entity expansion.
   if (text.includes("<!DOCTYPE")) throw notOffice(label);
   const doc = new DOMParser().parseFromString(text, "application/xml");
   if (doc.getElementsByTagNameNS("*", "parsererror").length) throw notOffice(label);
@@ -124,7 +116,7 @@ const isOn = (element: Element | undefined) => !!element && !/^(0|false|off|none
 
 function resolvePart(from: string, target: string) {
   let decoded = target;
-  try { decoded = decodeURIComponent(target); } catch { /* A malformed escape is taken literally. */ }
+  try { decoded = decodeURIComponent(target); } catch {  }
   const parts = decoded.startsWith("/") ? [] : from.split("/").slice(0, -1);
   for (const part of decoded.split("/")) {
     if (!part || part === ".") continue;
@@ -175,7 +167,6 @@ export function dateFormat(code: string): DateFormat | null {
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-/** Excel serial dates. The 1900 system counts the nonexistent 1900-02-29 as day 60. */
 export function formatSerialDate(serial: number, format: DateFormat, date1904: boolean): string | null {
   if (!Number.isFinite(serial) || serial < 0 || serial >= 2958466) return null;
   const seconds = Math.round(serial * 86400);
@@ -191,7 +182,6 @@ export function formatSerialDate(serial: number, format: DateFormat, date1904: b
 }
 
 const unescapeExcel = (text: string) => text.replace(/_x([\da-f]{4})_/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
-// Phonetic runs (rPh) also hold <t>; only direct text and rich-text runs are the cell's value.
 const richText = (element: Element | undefined) => unescapeExcel(kids(element).map((child) => child.localName === "t" ? child.textContent ?? "" : child.localName === "r" ? kids(child, "t").map((t) => t.textContent ?? "").join("") : "").join(""));
 const generalNumber = (value: number) => String(Number(value.toPrecision(15)));
 
@@ -253,7 +243,6 @@ export async function parseXlsx(input: ArrayBuffer | Uint8Array): Promise<Workbo
   return { sheets };
 }
 
-// No SVG: a blob URL is same-origin, so an SVG opened in its own tab would run its scripts as the app.
 const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", webp: "image/webp", tif: "image/tiff", tiff: "image/tiff" };
 
 export async function parseDocx(input: ArrayBuffer | Uint8Array): Promise<DocumentData> {
@@ -316,7 +305,6 @@ export async function parseDocx(input: ArrayBuffer | Uint8Array): Promise<Docume
     flush();
     return out;
   };
-  // Deleted and moved-away text is hidden: the preview shows the document as if changes were accepted.
   const inline = (element: Element): DocRun[] => kids(element).flatMap((child) => {
     switch (child.localName) {
       case "r": return run(child);
@@ -327,7 +315,6 @@ export async function parseDocx(input: ArrayBuffer | Uint8Array): Promise<Docume
   const paragraph = (element: Element): DocParagraph => {
     const props = kid(element, "pPr");
     const styleId = attr(kid(props, "pStyle"), "val") ?? "", heading = headingOf(styleId);
-    // List styles such as "List Bullet" carry their numbering on the style, not the paragraph.
     const numPr = kid(props, "numPr") ?? styleLists.get(styleId), numId = attr(kid(numPr, "numId"), "val");
     const level = Math.min(Math.max(Number(attr(kid(numPr, "ilvl"), "val")) || 0, 0), 8);
     return { type: "paragraph", heading, ...(!heading && numId && numId !== "0" && { list: { level, ordered: ordered(numId, level) } }), rtl: isOn(kid(props, "bidi")), runs: inline(element) };

@@ -1,10 +1,5 @@
-// Threebot usage-stats collector: a Cloudflare Worker with one D1 database.
-// POST /v1/ping  stores one validated ping per install ID per UTC day (later ones get 429). No IPs,
-//                headers or user agents are read or stored.
-// GET  /v1/stats dashboard numbers, only with `Authorization: Bearer <STATS_TOKEN>`.
 import { MAX_BODY_BYTES, validatePing, type Ping } from "./schema.ts";
 
-// The few D1 calls used here (see @cloudflare/workers-types for the full API).
 export interface D1Result<T = Record<string, unknown>> { results: T[]; meta: { changes?: number } }
 export interface D1PreparedStatement { bind(...values: unknown[]): D1PreparedStatement; run(): Promise<D1Result>; all<T = Record<string, unknown>>(): Promise<D1Result<T>> }
 export interface D1Database { prepare(query: string): D1PreparedStatement; batch(statements: D1PreparedStatement[]): Promise<D1Result[]> }
@@ -13,7 +8,6 @@ export interface Env { DB: D1Database; STATS_TOKEN?: string }
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** Saves a ping; false when this install already sent one today. */
 export async function storePing(db: D1Database, ping: Ping, day: string): Promise<boolean> {
   const inserted = await db.prepare(`INSERT OR IGNORE INTO pings (day, install_id, threebot, t3code, node, os, arch, bots, routines, projects, auto_update, fresh_session_routines)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(day, ping.installId, ping.threebot, ping.t3code, ping.node, ping.os, ping.arch, ping.bots, ping.routines,
@@ -41,8 +35,6 @@ function authorized(request: Request, token: string | undefined): boolean {
   return diff === 0;
 }
 
-/** Installs by version and tokens by model, per day, for the last `days` days. */
-/** Retention: keep 400 days (PRIVACY.md). Runs from the daily Cron Trigger. */
 export const RETENTION_DAYS = 400;
 export async function prune(db: D1Database, today: string): Promise<void> {
   const cutoff = utcDay(Date.parse(`${today}T00:00:00Z`) - RETENTION_DAYS * 86_400_000);

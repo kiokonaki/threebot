@@ -7,8 +7,6 @@ import { addressLines, contactSummary, exportUrl, siteDomain, siteUrl, vaultApi,
 import { parseVaultCsv, type CsvImport } from "../lib/vaultCsv";
 import { siteIconUrl } from "../lib/siteIcons";
 
-// Settings › Vault: tabs with counts, search, New item, a list of logins and
-// contact info, and a dialog per item. Passwords are fetched only to reveal or copy them.
 
 type Tab = "all" | "login" | "payment" | "contact";
 type Sheet = null | { kind: "view"; id: string } | { kind: "edit"; id: string } | { kind: "new"; type: "login" | "contact" } | { kind: "import" };
@@ -23,7 +21,6 @@ export function VaultPane() {
   const [attempt, retry] = useState(0);
   const newItemMenu = useRef<HTMLDivElement>(null);
   const openFromMenu = (next: Exclude<Sheet, null>) => {
-    // The clicked menu item disappears. Give the dialog a persistent return target.
     newItemMenu.current?.querySelector("button")?.focus({ preventScroll: true });
     setMenu(false);
     setSheet(next);
@@ -186,9 +183,7 @@ function ItemIcon({ item, size = 32 }: { item: VaultItem; size?: number }) {
   );
 }
 
-// ---------- sheets ----------
 
-/** A dialog above the Settings dialog. Escape closes only this one. */
 function Sheet({ title, icon, onClose, children, footer, headerActions, className }: { title: ReactNode; icon?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; headerActions?: ReactNode; className?: string }) {
   return (
     <Modal onClose={onClose} onBack={onClose} headerActions={headerActions} className={clsx("vault-sheet w-[460px]", className)} title={<span className="flex min-w-0 items-center gap-3"><span className="vault-title-icon">{icon}</span><span className="min-w-0 truncate">{title}</span></span>}>
@@ -340,7 +335,6 @@ function CopyButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-// ---------- forms ----------
 
 export function Field({ label, desktopLabel, children, hint }: { label: string; desktopLabel?: string; children: ReactNode; hint?: ReactNode }) {
   return (

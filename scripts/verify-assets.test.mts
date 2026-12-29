@@ -30,7 +30,6 @@ async function buildFixture(t: TestContext) {
 
 async function serverFixture(t: TestContext, handler: (req: http.IncomingMessage, res: http.ServerResponse) => void) {
   const seen: string[] = [];
-  // The verifier never requests `/`; local tools can probe any newly opened port.
   const server = http.createServer((req, res) => { if (req.url !== '/') seen.push(req.url!); handler(req, res); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); });
@@ -40,7 +39,6 @@ async function serverFixture(t: TestContext, handler: (req: http.IncomingMessage
 function cli(args: string[], options: ExecFileOptions = {}) {
   return new Promise<{ code: number | string; stdout: string; stderr: string }>((resolve) => {
     execFile(process.execPath, [executable, ...args], { timeout: 10_000, ...options }, (error, stdout, stderr) => {
-      // No encoding is passed, so execFile hands back utf8 strings.
       resolve({ code: error?.code ?? 0, stdout: stdout as string, stderr: stderr as string });
     });
   });
@@ -172,8 +170,6 @@ test('invalid origins and options reject without echoing credential-bearing inpu
 for (const failed of ['/assets/lazy/grammar.js', '/index.html']) test(`network errors at ${failed} produce nonzero CLI exit without revealing transport details`, async (t) => {
   const { dist } = await buildFixture(t);
   const { origin, seen } = await serverFixture(t, (req, res) => {
-    // Keep other concurrent requests pending so this file fails first on every
-    // platform. Cancellation must not replace its error with another path.
     if (req.url === failed) res.destroy();
   });
   const output = await cli(['--dist', dist, '--origin', origin]);

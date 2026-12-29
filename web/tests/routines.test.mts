@@ -23,7 +23,6 @@ let root,host,calls,transport;
 beforeEach(()=>{calls=[];transport=async(tag,payload)=>({task:{...original,...payload}});t3.call=async(tag,payload)=>{calls.push({tag,payload});return transport(tag,payload);};t3.dispatch=async command=>{calls.push({tag:'dispatch',payload:command});return {sequence:1};};chatDraft(bot,bot.mainThreadId).setText('');globalThis.fetch=async()=>new Response('{}',{status:404});useApp.setState({bots:{lab:bot},threads:{},tasks:[structuredClone(original)],detailsTab:'details',settings:{...useApp.getState().settings,timezone:'Europe/Madrid'}});host=document.createElement('main');document.body.append(host);root=createRoot(host);});
 afterEach(async()=>{await act(async()=>root.unmount());document.body.replaceChildren();});
 const click=async(el)=>{assert.ok(el);await act(async()=>el.click());};
-// What the app does: the open routine follows the store, so a move changes its own view.
 const LiveRoutine=({bot:b,task:t})=>{const tasks=useApp(s=>s.tasks);return h(RoutineDetail,{bot:b,task:tasks.find(x=>x.id===t.id)??t,onBack(){},onEdit(){}});};
 const button=text=>[...document.querySelectorAll('button')].find(el=>el.textContent.trim()===text);
 const render=async(el)=>act(async()=>root.render(el));
@@ -271,7 +270,6 @@ test('a routine with its own conversation changes that model and can move back t
 });
 test('a conversation the routine was just moved to offers nothing to open until it runs',async()=>{
  const own={instanceId:'pi',model:'cheap',options:[]};
- // runCount counts the runs it had in the chat; the new conversation is still empty.
  const task={...original,threadId:'routine',threadMode:'continue',modelSelection:own,runCount:2,lastRunAt:'2026-11-19T03:30:00Z',lastRunStatus:'succeeded'};
  useApp.setState({threads:{thread:{id:'thread',modelSelection:model},routine:{id:'routine',modelSelection:own,latestRunId:null}},providers:[]});
  await render(h(RoutineDetail,{bot,task,onBack(){},onEdit(){}}));
@@ -304,7 +302,6 @@ test('a routine in its own conversation reports one line with time and the last 
  assert.equal(empty[0].summary,'Ran in its own conversation.','a run without text still leaves a line');
 });
 test('the line follows the run in its conversation, not only T3\u2019s dispatch record',async()=>{
- // T3 records "succeeded" as soon as the prompt is sent; the reply lands later in the thread.
  const id=R+'live';
  const task={...original,id:'routine-live',threadId:id,threadMode:'continue',runCount:3,lastRunAt:'2026-11-20T03:30:00Z',lastRunStatus:'succeeded'};
  let text='Yesterday\u2019s report.';
@@ -350,9 +347,7 @@ test('only a conversation started for the routine, once it has run, leaves a lin
  assert.deepEqual(r.ownConversationRoutines({...bot,projectId:null},[task],threads),[],'a Bot with no project owns no routine');
  assert.deepEqual(r.ownConversationRoutines(bot,[task],{}),[],'an unknown thread leaves no line');
  assert.deepEqual(r.ownConversationRoutines(bot,[task],{[R+'a']:own(R+'a',{archivedAt:'2026-11-19T04:00:00Z'})}),[],'an archived conversation leaves no line');
- // Just moved: the run T3 recorded happened in the chat, not in the new conversation.
  assert.deepEqual(r.ownConversationRoutines(bot,[task],{[R+'a']:own(R+'a',{latestRunId:null,status:'idle'})}),[],'a conversation that has not run yet leaves no line');
- // A routine T3 or the user bound to another thread (a room, the user's own) keeps behaving as before.
  assert.deepEqual(r.ownConversationRoutines(bot,[{...task,threadId:'room'}],{room:own('room',{title:'#general'})}),[],'another conversation is not its own');
  assert.deepEqual(r.ownConversationRoutines({...bot,memoryTidyRoutineId:task.id},[{...task,threadId:'tidy'}],{tidy:own('tidy',{title:'Renamed'})}).map(t=>t.id),[task.id],'the memory tidy\u2019s conversation always counts');
 });

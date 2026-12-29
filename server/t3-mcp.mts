@@ -1,25 +1,16 @@
-// The gateway as an MCP client of the local T3 Code, so it can use T3's own forwarding to linked
-// machines (t3_thread_read, t3_thread_send … with `environmentId`). T3 only forwards MCP tool calls
-// between machines, and its /mcp endpoint only takes MCP client sessions, never the gateway's normal
-// bearer. The gateway's bearer may approve one for itself, though (it holds access:write), so this
-// runs T3's own OAuth sign-in without a browser: register, approve with the session, swap the code.
-// The MCP credential is kept in a private file and renewed when T3 refuses it or it runs out.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
 export type McpFetch = (url: string, init: RequestInit) => Promise<Response>;
 type Credential = { accessToken: string; expiresAt: number };
-/** A tool T3 refused or failed: its message is T3's, for the person reading the page. */
 export class T3ToolError extends Error {
   status: number;
   constructor(message: string, status = 502) { super(message); this.status = status; }
 }
 
-// Loopback redirects are never followed: the code comes back in the decision's JSON.
 const REDIRECT = "http://127.0.0.1/threebot/t3-oauth";
 const PROTOCOL = "2025-06-18";
-// "auto" covers reading and messaging threads; the gateway never needs more over a link.
 const ACCESS = "auto";
 
 export function createT3Mcp({ baseUrl, token, file, fetcher = fetch, now = Date.now }: {
@@ -47,7 +38,6 @@ export function createT3Mcp({ baseUrl, token, file, fetcher = fetch, now = Date.
       code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256", resource: `${base}/mcp`,
     };
     const approval = await postJson("/oauth/mcp/approval", authorization, true);
-    // T3 sends a request it won't approve back to the redirect with its reason.
     if (typeof approval?.redirectTo === "string") {
       const reason = (() => { try { const back = new URL(approval.redirectTo).searchParams; return back.get("error_description") ?? back.get("error"); } catch { return null; } })();
       throw new T3ToolError(`T3 refused the gateway's sign-in${reason ? `: ${reason}` : "."}`);
@@ -71,7 +61,6 @@ export function createT3Mcp({ baseUrl, token, file, fetcher = fetch, now = Date.
     if (!fresh && !credential) {
       try { credential = JSON.parse(await fs.readFile(file, "utf8")); } catch { credential = null; }
     }
-    // Renew a day early so a call never races the expiry.
     if (!fresh && credential && typeof credential.accessToken === "string" && credential.expiresAt - 86_400_000 > now()) return credential;
     signingIn ??= signIn().finally(() => { signingIn = null; });
     credential = await signingIn;
@@ -86,7 +75,6 @@ export function createT3Mcp({ baseUrl, token, file, fetcher = fetch, now = Date.
       "mcp-protocol-version": PROTOCOL, ...(session ? { "mcp-session-id": session } : {}),
     }, body: JSON.stringify(body) });
     const text = await response.text();
-    // Streamable HTTP may answer as one server-sent event; its data line is the JSON-RPC message.
     const json = /^\s*[{[]/.test(text) ? text : text.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5)).join("");
     let value; try { value = json ? JSON.parse(json) : null; } catch { value = null; }
     return { status: response.status, value, session: response.headers.get("mcp-session-id") };
@@ -101,12 +89,10 @@ export function createT3Mcp({ baseUrl, token, file, fetcher = fetch, now = Date.
     return true;
   }
 
-  /** One T3 tool call; the result is the tool's own JSON. */
   async function call(name: string, args: Record<string, unknown>, { timeoutMs = 30000 }: { timeoutMs?: number } = {}): Promise<any> {
     for (let attempt = 0; attempt < 3; attempt++) {
       if (!session && !(await open())) { await current(true); continue; }
       const result = await rpc({ jsonrpc: "2.0", id: randomUUID(), method: "tools/call", params: { name, arguments: args } }, timeoutMs);
-      // 401: the credential ended; 404/400: T3 restarted and forgot the session.
       if (result.status === 401) { await current(true); continue; }
       if (result.status === 404 || (result.status === 400 && !result.value?.result)) { session = null; continue; }
       if (result.value?.error) throw new T3ToolError(String(result.value.error.message ?? "T3 tool call failed"));

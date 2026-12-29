@@ -119,10 +119,6 @@ export type MenuItem = { label: string; icon?: ReactNode; onSelect?: () => void;
 
 export type MenuPoint = { clientX: number; clientY: number; preventDefault: () => void };
 
-/**
- * A row that opens a menu: long-press on touch, right-click on a mouse. A long press swallows the
- * click, so the row does not navigate while its menu opens.
- */
 export function HoldButton({ onMenu, onClick, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { onMenu: (point: MenuPoint) => void }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const origin = useRef<{ x: number; y: number } | null>(null);
@@ -151,7 +147,6 @@ export function Menu({ items, onClose, x, y }: { items: MenuItem[]; onClose: () 
   const [submenu, setSubmenu] = useState<{ label: string; items: MenuItem[] } | null>(null);
   const [placement, setPlacement] = useState({ left: x, top: y });
   const shown = submenu?.items ?? items;
-  // The rendered height depends on the device's row size and the open submenu.
   useLayoutEffect(() => {
     const box = ref.current?.getBoundingClientRect();
     if (box) setPlacement({ left: Math.max(8, Math.min(x, window.innerWidth - box.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - box.height - 8)) });

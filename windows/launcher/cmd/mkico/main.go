@@ -1,6 +1,3 @@
-// mkico turns Threebot's PNG icon into the .ico Windows wants for the exe and its shortcuts.
-// Standard library only: decode, box-filter down to each size, and store the results as PNG
-// entries, which Windows Vista and later read directly.
 package main
 
 import (
@@ -36,19 +33,19 @@ func main() {
 	}
 
 	var ico bytes.Buffer
-	binary.Write(&ico, binary.LittleEndian, uint16(0))          // reserved
-	binary.Write(&ico, binary.LittleEndian, uint16(1))          // type: icon
-	binary.Write(&ico, binary.LittleEndian, uint16(len(sizes))) // count
+	binary.Write(&ico, binary.LittleEndian, uint16(0))
+	binary.Write(&ico, binary.LittleEndian, uint16(1))
+	binary.Write(&ico, binary.LittleEndian, uint16(len(sizes)))
 	offset := 6 + 16*len(sizes)
 	for i, size := range sizes {
 		b := byte(size)
 		if size >= 256 {
-			b = 0 // 0 means 256 in an ICO directory entry
+			b = 0
 		}
-		ico.Write([]byte{b, b, 0, 0})                                   // width, height, palette, reserved
-		binary.Write(&ico, binary.LittleEndian, uint16(1))              // colour planes
-		binary.Write(&ico, binary.LittleEndian, uint16(32))             // bits per pixel
-		binary.Write(&ico, binary.LittleEndian, uint32(len(images[i]))) // bytes in resource
+		ico.Write([]byte{b, b, 0, 0})
+		binary.Write(&ico, binary.LittleEndian, uint16(1))
+		binary.Write(&ico, binary.LittleEndian, uint16(32))
+		binary.Write(&ico, binary.LittleEndian, uint32(len(images[i])))
 		binary.Write(&ico, binary.LittleEndian, uint32(offset))
 		offset += len(images[i])
 	}
@@ -66,7 +63,6 @@ func check(err error, what string) {
 	}
 }
 
-// resize averages each source block into a destination pixel, so thin strokes survive shrinking.
 func resize(src image.Image, size int) image.Image {
 	b := src.Bounds()
 	dst := image.NewNRGBA(image.Rect(0, 0, size, size))

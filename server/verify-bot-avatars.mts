@@ -1,4 +1,3 @@
-// Read-only verification against the live T3 projects and the favicon assets it serves.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";

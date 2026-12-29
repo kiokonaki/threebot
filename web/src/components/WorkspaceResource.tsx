@@ -32,7 +32,6 @@ export function WorkspaceMessageImage({ src, alt }: { src?: string | Blob; alt?:
     let live = true;
     Promise.resolve().then(() => {
       workspaceClient(threadId);
-      // An inline picture is kept on sight: one request, and it is there on the next cold start.
       const resource = { _tag: "workspace-file" as const, threadId, path };
       return assetSource(() => workspaceAssetUrl(resource), assetKey(resource, threadId), { owner: `view:${threadId}` });
     }).then((source) => {
@@ -50,7 +49,6 @@ export function WorkspaceMessageImage({ src, alt }: { src?: string | Blob; alt?:
   return <InlineImage buttonRef={ref} src={url} alt={alt} onOpen={open} viewer={viewer} onError={() => { const key = assetKey({ _tag: "workspace-file", threadId, path }, threadId ?? undefined); if (key) void dropAsset(key); setError(true); }} />;
 }
 
-/** The tappable thumbnail of a chat image. Enter and Space open it, as on any button. */
 function InlineImage({ buttonRef, src, alt, onOpen, onError, viewer }: { buttonRef: (element: HTMLElement | null) => void; src: string; alt?: string; onOpen: () => void; onError?: () => void; viewer: ReactNode }) {
   return <>
     <button type="button" ref={buttonRef} className="chat-inline-image" onClick={onOpen} aria-label={alt ? `Open image: ${alt}` : "Open image"} title={alt || undefined}>
@@ -62,7 +60,6 @@ function InlineImage({ buttonRef, src, alt, onOpen, onError, viewer }: { buttonR
 
 type ResourceState = { kind: "loading" } | { kind: "error"; url?: string } | { kind: "ready"; url: string; content: string | null; bytes?: ArrayBuffer };
 
-/** Diagnose the failing boundary without logging signed URLs or file contents. */
 function reportResourceFailure(stage: string, resource: LibraryResource | null, fileKind: string, error: unknown) {
   const message = error instanceof Error ? error.message.replace(/\?[^\s]*/g, "?[redacted]") : "Unknown resource error";
   console.error("[workspace-resource]", { stage, resourceType: resource?._tag, fileKind, message });
@@ -72,7 +69,6 @@ type ResourceViewerProps = { scopeThreadId?: string | null; resource: LibraryRes
 
 const PDF_ZOOM_PERCENT = { min: 50, max: 200, step: 25 };
 
-/** Use T3's signed resource endpoint for reads and previews, retaining the mounted conversation. Images open full screen. */
 export function WorkspaceResourceViewer(props: ResourceViewerProps) {
   const workspaceContext = useContext(WorkspaceFileContext);
   const { resource, title, fileKind, onClose, scopeThreadId } = props;
@@ -106,13 +102,10 @@ function ResourceSheet({ resource, title, fileKind, onClose, renderText, scopeTh
       if (resource._tag === "workspace-file") workspaceClient(resource.threadId);
       const url = await workspaceAssetUrl(resource, ownerThreadId);
       if (!url.startsWith("/t3/")) throw new Error("Invalid asset response");
-      // Media elements report HTTP/decode failures themselves and support
-      // streaming/range requests. Do not prefetch or buffer the complete file.
       if (["image", "video", "audio"].includes(resolvedFileKind)) {
         if (live) setState({ kind: "ready", url, content: null });
         return;
       }
-      // An iframe load event also fires for HTTP error pages; verify documents.
       stage = "fetch";
       const response = await fetch(url, { signal: controller.signal, redirect: "error" });
       if (!response.ok) throw new Error(`Asset HTTP ${response.status}`);
@@ -130,7 +123,6 @@ function ResourceSheet({ resource, title, fileKind, onClose, renderText, scopeTh
       setState({ kind: "error" });
     });
     return () => { live = false; controller.abort(); };
-  // Resource identity is stable even when callers construct a fresh object on render.
   }, [resourceKey, resolvedFileKind, attempt, ownerThreadId]);
   const failed = (error: unknown) => { reportResourceFailure("render", resource, resolvedFileKind, error); setState((current) => ({ kind: "error", url: current.kind === "ready" ? current.url : undefined })); };
   const original = state.kind === "ready" ? state.url : state.kind === "error" ? state.url : undefined;
@@ -148,7 +140,7 @@ function ResourceSheet({ resource, title, fileKind, onClose, renderText, scopeTh
   </div>;
   return <Modal backdropClassName="workspace-page-backdrop" backdropStyle={{ left: sidebarWidth }} title={<span className="workspace-file-chip" title={title}>{title}</span>} onClose={onClose} headerActions={headerActions} className={`workspace-resource-sheet workspace-page-sheet ${resolvedFileKind === "html" || /\.csv$/i.test(title) ? "workspace-document-sheet" : ""}`}>
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {/* Room under the floating composer, so the end of a file (and a sheet's row note) can scroll clear of it. */}
+      {}
       <div className={`scroll-thin min-h-0 flex-1 overflow-auto ${onAsk ? "pb-20" : ""}`}>
       {state.kind === "loading" && <p role="status" className="p-6 text-center text-[14px] text-muted">Loading file…</p>}
       {state.kind === "error" && <div role="alert" className="p-6 text-center text-[14px] text-muted"><p>{navigator.onLine === false ? "You're offline. Reload to open this file once you're back online." : "Couldn't open this file. It may be unavailable or access may have expired."}</p><button className="mt-3 rounded-full bg-active px-4 py-2 text-fg" onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>}

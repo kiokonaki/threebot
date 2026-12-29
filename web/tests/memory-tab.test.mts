@@ -9,8 +9,6 @@ import { Window } from "happy-dom";
 import { buildOnce, domWindow, entryChunk } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// Real React DOM and the real Memory tab; only HTTP is mocked.
-// React schedules through MessageChannel; the ports are closed at the end so the run can exit.
 const channels: MessageChannel[] = [];
 globalThis.MessageChannel = class extends MessageChannel { constructor() { super(); channels.push(this); } };
 const window = domWindow(new Window({ url: "http://memory-tab.test" }));

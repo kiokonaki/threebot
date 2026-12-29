@@ -3,7 +3,6 @@ import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } f
 import clsx from "clsx";
 import { prDone, prStatus, readPR, type PRTone, type WorkPR, type WorkState } from "../lib/runtimeApi";
 
-/** A merged or closed chip stays this long at most before it leaves. */
 export const PR_DONE_LINGER_MS = 60 * 60 * 1000;
 const FOCUS_REFRESH_MS = 30_000;
 
@@ -20,8 +19,6 @@ export const TaskChanges = memo(function TaskChanges({ state }: { state: WorkSta
   </div>;
 });
 
-/** Display only: a PR finished before this thread loaded shows nothing; one that finishes while
- * open flips to Merged/Closed and leaves at the next user message or after an hour. */
 function PRChip({ pr, projectId, messages }: { pr: WorkPR; projectId: string; messages: number }) {
   const [fetched, setFetched] = useState<{ base: WorkPR; value: WorkPR } | null>(null);
   const [checked, setChecked] = useState(!projectId);
@@ -30,7 +27,6 @@ function PRChip({ pr, projectId, messages }: { pr: WorkPR; projectId: string; me
   const last = useRef(0);
   const current = useRef(pr);
   current.current = pr;
-  // The stream wins once it reports something different from what the fetch was based on.
   const live = fetched && same(fetched.base, pr) ? fetched.value : pr;
   const done = prDone(live);
   const doneRef = useRef(done);
@@ -44,7 +40,6 @@ function PRChip({ pr, projectId, messages }: { pr: WorkPR; projectId: string; me
       last.current = Date.now();
       readPR(projectId, base).then(value => alive && setFetched({ base, value }), () => {}).finally(() => alive && setChecked(true));
     };
-    // Every mount reads, even from a finished snapshot (it may be stale); focus refreshes are throttled.
     const refresh = () => { if (!doneRef.current && Date.now() - last.current >= FOCUS_REFRESH_MS) read(); };
     read();
     window.addEventListener("focus", refresh);

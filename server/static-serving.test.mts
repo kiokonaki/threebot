@@ -19,7 +19,6 @@ const freePort = async () => {
   return port;
 };
 
-// The real gateway over a throwaway build: what matters here is the bytes and headers on the wire.
 async function startGateway() {
   const root = await mkdtemp(path.join(tmpdir(), "static-"));
   await mkdir(path.join(root, "bots"), { recursive: true });

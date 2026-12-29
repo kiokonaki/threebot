@@ -19,8 +19,6 @@ function editor(question: Question | undefined) {
   };
 }
 
-/** Owns unfinished answers and their one submission while the card is unmounted.
- * Question text stays in memory only; secret editors never use this store. */
 class QuestionDraft {
   private snapshot: Snapshot;
   private active = true;
@@ -49,8 +47,6 @@ class QuestionDraft {
   setCustom = ({ custom, question }: { custom: string; question: Question }) => {
     if (!this.editable) return;
     const answers = { ...this.snapshot.answers };
-    // T3 treats a custom answer as an alternative to offered selections,
-    // including for multi-select questions. Keep its original string payload.
     if (custom.trim().length || question.initialAnswer !== undefined) delete answers[question.id];
     this.update({ custom, answers });
   };
@@ -74,7 +70,6 @@ class QuestionDraft {
 
   send = async (action: () => Promise<void>, discard = false) => {
     if (!this.editable) return;
-    // Claim before invoking the transport, so another mounted card cannot send.
     this.update({ response: "submitting" });
     try {
       await action();
@@ -118,8 +113,6 @@ export function questionDraft(identity: Identity, questions: Question[]) {
     draft = new QuestionDraft(identity, questions);
     drafts.set(key, draft);
   }
-  // Authoritative updates can arrive while another Bot is open. Clear those
-  // completed drafts without waiting for their question card to mount again.
   stopWatching ??= useApp.subscribe(({ threadData }) => {
     for (const owner of drafts.values()) {
       const data = threadData[owner.identity.threadId];

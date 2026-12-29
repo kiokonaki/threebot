@@ -1,6 +1,5 @@
 import { environmentPrefix, threadClient, threadTarget, type StreamHandle, type T3Client } from "./t3";
 
-// The v0.1.5 preview UI contract is distinct from the agent-only automation API.
 export type BrowserTab = {
   threadId: string;
   tabId: string;
@@ -83,9 +82,6 @@ function applyEvent(index: BrowserIndex, event: BrowserEvent): BrowserIndex {
   return { ...index, revision: event.revision, tabs };
 }
 
-/** Subscribe before listing, replay racing events, and reconcile again after reconnect.
- * No polling and no browser open, profile mutation, or control claim during observation.
- */
 export function watchBrowser(threadKey: string, emit: (state: BrowserState) => void, client: Pick<T3Client, "call" | "stream" | "onReconnect" | "onState"> = threadClient(threadKey)) {
   const { threadId } = threadTarget(threadKey);
   let index: BrowserIndex | null = null, stopped = false, generation = 0;
@@ -107,7 +103,6 @@ export function watchBrowser(threadKey: string, emit: (state: BrowserState) => v
       if (stopped || requestGeneration !== generation) return;
       next.tabs = next.tabs.filter(tab => tab.threadId === threadId);
       const events = buffered; buffered = [];
-      // A new server event can overtake a response from the old process.
       if (events.length && events.at(-1)?.serverEpoch !== next.serverEpoch) {
         loading = false; void refresh(); return;
       }
@@ -163,6 +158,4 @@ export function profileLabel(profileId: string | null) {
   return profileId === null ? "Profile not reported" : profileId === "default" ? "Default profile" : profileId === "incognito" ? "Incognito" : `Profile: ${profileId}`;
 }
 
-// v0.1.5 has no UI RPC or stream message for recording. Do not guess an RPC,
-// impersonate an agent MCP session, or build a second recording backend.
 export const BROWSER_TEACH_LIMITATION = "Browser demonstrations require a Bot running with T3’s recording tools. Recording from this view is not available on this runtime. A recording is a demonstration; creating a reusable skill is a separate step.";

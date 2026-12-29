@@ -1,4 +1,3 @@
-// Deliberately small protocol-2 stub. Nothing here calls an agent or a real T3.
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
@@ -9,7 +8,6 @@ import type { FixtureInteractions, FixtureItem, FixtureModel, FixtureProject, Fi
 const require = createRequire(new URL('../server/package.json', import.meta.url));
 const { WebSocketServer } = require('ws');
 
-// The parts of a ws WebSocket the fixture uses (ws ships no types here).
 type FixtureSocket = {
   send(data: string): void; close(code?: number, reason?: string): void;
   on(event: string, listener: (raw: unknown) => void): void;
@@ -25,7 +23,6 @@ export const SAMPLES: FixtureSample[] = [
 export const SAMPLE_IMAGE = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#128c87"/><text x="40" y="190" font-size="40" fill="white">Generic fixture image</text></svg>');
 export const SAMPLE_BARS = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="600"><rect width="480" height="600" fill="#f4f1ea"/><rect x="60" y="340" width="90" height="200" fill="#e0703a"/><rect x="195" y="200" width="90" height="340" fill="#3a7be0"/><rect x="330" y="110" width="90" height="430" fill="#7a4fd0"/><text x="60" y="80" font-size="34" fill="#222">Generic sample bars</text></svg>');
 export const SAMPLE_TEXT = Buffer.from('Generic attachment. No user data.\n');
-/** A two-page PDF with generic text, built with exact xref offsets so pdf.js reads it without repairs. */
 export const SAMPLE_PDF = (() => {
   const page = (n: number) => `BT /F1 28 Tf 72 700 Td (Generic sample report, page ${n}) Tj ET 72 520 m 540 520 l S BT /F1 14 Tf 72 480 Td (Disposable fixture data only.) Tj ET`;
   const objects = [
@@ -43,7 +40,6 @@ export const SAMPLE_PDF = (() => {
   body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(body, 'latin1');
 })();
-/** A minimal deflated zip, enough for the Office viewer's parser. */
 function sampleZip(files: [string, string][]) {
   const locals: Buffer[] = [], central: Buffer[] = [];
   let offset = 0;
@@ -87,15 +83,11 @@ export const SAMPLE_DOCX = sampleZip([
 ]);
 export const samplesFor = (scenario: string): FixtureSample[] => scenario === 'landing' ? LANDING_SAMPLES : scenario === 'avatars' ? AVATAR_SAMPLES : scenario === 'activity' ? ACTIVITY_SAMPLES : SAMPLES;
 
-/** A machine the fake T3 links (T3's peer links), with threads reached only through its forwarded tools. */
 export type FixtureLink = {
   environmentId: string; label: string; urls: string[]; status: 'reachable' | 'unreachable' | 'expired';
   threads: { threadId: string; title: string; status: string; messages: { type: 'user_message' | 'assistant_message'; text: string }[] }[];
-  /** Tasks a local thread runs there (a Bot's delegate_task with target.environmentId). */
   tasks?: { parentThreadId: string; threadId: string; title: string }[];
-  /** Newer T3 Code: reads stop after this many items, and `beforePosition` reads the newest first. Unset: an older T3 that reads forward and ignores it. */
   readBudget?: number;
-  /** An older T3 that refuses arguments it doesn't declare (`beforePosition`). */
   strictArgs?: boolean;
 };
 export const FIXTURE_PAIRING_CODE = 'FIXTURE-PAIR-ONLY';
@@ -115,13 +107,11 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
     lineage: { parentThreadId: child ? `thread-${slug}` : null, relationshipToParent: child ? 'subagent' : null, rootThreadId: `thread-${slug}` },
     archivedAt: null, settledOverride: null, settledAt: null, unsettledAt: null, snoozedUntil: null, autoSettleDisabledAt: null, lastVisitedAt: STAMP, createdAt: STAMP, updatedAt: STAMP });
   const threads = [...samples.map((bot) => makeThread(bot.slug)), ...(scenario === 'avatars' ? [] : [makeThread(landing?.child.parent ?? 'alpha', true)])];
-  // adopt: a plain T3 project in a disposable git repo, with threads of its own, that can become a Bot.
   if (scenario === 'adopt') {
     projects.push({ id: 'project-app', title: 'Sample App', workspaceRoot: path.join(root, 'projects', 'sample-app'), defaultModelSelection: MODEL, createdAt: STAMP, updatedAt: STAMP });
     for (const [id, title] of [['thread-app-1', 'Fix the sample login form'], ['thread-app-2', 'Sample release notes']]) {
       threads.push({ ...makeThread('alpha'), id, projectId: 'project-app', title, lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id } });
     }
-    // A thread in its own git worktree, which can't be the Bot's main thread.
     threads.push({ ...makeThread('alpha'), id: 'thread-app-wt', projectId: 'project-app', title: 'Sample worktree branch', worktreePath: path.join(root, 'projects', 'sample-app-wt'), lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: 'thread-app-wt' } } as FixtureThread);
   }
   const item = (threadId: string, ordinal: number, type: string, extra: Partial<FixtureItem>): FixtureItem => ({ id: `${threadId}-${ordinal}`, threadId, ordinal, type,
@@ -131,7 +121,6 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
     ['sample-image', { bytes: SAMPLE_IMAGE, mimeType: 'image/svg+xml' }],
     ['sample-file', { bytes: SAMPLE_TEXT, mimeType: 'text/plain' }],
   ]);
-  // Synthetic Library resources; fixed IDs and no filesystem or provider access.
   const library = new Map<string, { mimeType: string; bytes: Buffer }>(scenario === 'library' ? [
     ['library/counter.html', { mimeType: 'text/html', bytes: Buffer.from('<!doctype html><html><body><h1>Sample counter card</h1><p>A disposable UI test with made-up data: increment the count or reset it to zero.</p><section style="margin-top:64px"><h2>Counter</h2><p id="count" style="font-size:48px;font-weight:600;margin:12px 0 28px">0</p><button onclick="document.getElementById(\'count\').textContent=++window.count">Increment</button> <button onclick="window.count=0;document.getElementById(\'count\').textContent=0">Reset</button><p style="margin-top:32px">The count lives only in this view and starts at zero each time the page opens.</p></section><script>window.count=0</script></body></html>') }],
     ['library/sample.csv', { mimeType: 'text/csv', bytes: Buffer.from('name,value\n"A,B",2\nC,3\n') }],
@@ -183,7 +172,6 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
     }));
   }
   if (landing) {
-    // Replace the generic transcripts with the invented personal ones, dated relative to now.
     const requests = new Map<string, FixtureRequest[]>(threads.map(({ id }) => [id, []]));
     for (const thread of threads) {
       const slug = thread.id.slice('thread-'.length);
@@ -219,8 +207,6 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
   const subscriptions = new Map<FixtureSocket, Map<string, { tag: string; threadId?: string }>>();
   let nextAttachment = 0;
   let sequence = 0;
-  // T3 projections carry user messages beside turn items; Threebot counts them for PR chips.
-  // Remote tasks show up on the local parent the way T3 records them: a subagent with remoteChild.
   const remoteTasks = (threadId: string) => (links ?? []).flatMap((link) => (link.tasks ?? []).filter((task) => task.parentThreadId === threadId).map((task) => ({
     id: `remote-task-${task.threadId}`, threadId, runId: null, status: link.threads.find((t) => t.threadId === task.threadId)?.status === 'completed' ? 'completed' : 'running',
     title: task.title, prompt: task.title, childThreadId: null, createdAt: STAMP, updatedAt: STAMP, startedAt: STAMP, completedAt: null,
@@ -241,7 +227,6 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
   };
   const stopActivity = activity?.start(publish);
   const readText = async (req: http.IncomingMessage) => { const chunks: Buffer[] = []; for await (const buffer of req) chunks.push(buffer); return Buffer.concat(chunks).toString('utf8'); };
-  // T3's MCP sign-in, as the gateway runs it with its own bearer: register, approve, swap the code.
   const mcpTokens = new Set<string>();
   const mcpOAuth = async (req: http.IncomingMessage, res: http.ServerResponse, route: string) => {
     const text = await readText(req);
@@ -262,7 +247,6 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
     }
     return json(res, 404, { error: 'not found' });
   };
-  // T3's tool server, forwarding thread reads and sends to the linked machine like the real one.
   const mcpCall = async (req: http.IncomingMessage, res: http.ServerResponse) => {
     if (!mcpTokens.has(String(req.headers.authorization ?? '').replace(/^Bearer /, ''))) return json(res, 401, { error: 'Only MCP client sessions are accepted here.' });
     const body = JSON.parse(await readText(req));
@@ -319,7 +303,6 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
         return json(res, result.status, result.body);
       }
       if (url.pathname === '/.well-known/t3/environment') return json(res, 200, { label: 'Disposable local fixture (fake T3)', serverVersion: 'fixture', environmentId, platform: { os: 'fixture', arch: 'fixture', machine: links ? 'server' : 'laptop' }, ...(links ? { capabilities: { peerLinks: true } } : scenario === 'rooms' ? { capabilities: { freshContext: true } } : {}) });
-      // T3's token exchange for a one-time pairing code; only the fixture's own code works.
       if (url.pathname === '/oauth/token' && req.method === 'POST') {
         const form = new URLSearchParams(await readText(req));
         return form.get('subject_token') === FIXTURE_PAIRING_CODE ? json(res, 200, { access_token: 'fixture-only', issued_token_type: 'urn:ietf:params:oauth:token-type:access_token', token_type: 'Bearer', expires_in: 3600, scope: 'orchestration:read' }) : json(res, 400, { error: 'invalid_grant' });
@@ -414,7 +397,6 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
         }
         if (tag === 'peerLinks.list' && links) return exit(ws, id, { links: links.map(({ threads: _threads, tasks: _tasks, ...link }) => ({ ...link, access: 'full-access', linkedAt: STAMP, expiresAt: '2099-01-01T00:00:00.000Z', lastReachedAt: STAMP, lastError: null })) });
         if (tag === 'server.getConfig') return exit(ws, id, serverConfig());
-        // Settings › Usage watches provider limits: a snapshot, then pushes T3 never sends here.
         if (tag === 'subscribeServerConfig') { subs.set(id, { tag }); return chunk(ws, id, { type: 'snapshot', config: serverConfig() }); }
         if (tag === 'orchestration.getThreadFamily') return exit(ws, id, { threads: threads.filter((thread) => thread.lineage.rootThreadId === threads.find((t) => t.id === payload.threadId)?.lineage.rootThreadId) });
         if (tag === 'orchestration.getArchivedShellSnapshot') return exit(ws, id, { snapshotSequence: sequence, projects, threads: threads.filter((t) => t.archivedAt) });
@@ -428,7 +410,6 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
           publish();
           return exit(ws, id, { sequence: ++sequence });
         }
-        // Making a Bot from a project, and a room's member threads.
         if ((scenario === 'adopt' || scenario === 'rooms') && tag === 'orchestration.launchThread') {
           if (!projects.some((p) => p.id === payload.projectId)) return fail(ws, id, 'Unknown fixture project');
           const thread = { ...makeThread('alpha'), id: payload.threadId, projectId: payload.projectId, title: payload.title, lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: payload.threadId } };
@@ -449,7 +430,6 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
           publish();
           return exit(ws, id, { sequence: ++sequence });
         }
-        // Scripted ACK and running/Stop lifecycle only. Never starts a provider.
         if (tag === 'orchestration.dispatchCommand' && ['message.dispatch', 'thread.stop'].includes(payload.type)) {
           const thread = threads.find(thread => thread.id === payload.threadId);
           if (!thread) return fail(ws, id, 'Unknown fixture thread');
@@ -467,11 +447,8 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
             entries.push(item(thread.id, entries.length + 1, 'user_message', { messageId: payload.messageId, text: payload.text, runId: run.id, createdBy: payload.createdBy === 'agent' ? 'agent' : 'user', creationSource: payload.creationSource === 'server' ? 'server' : 'web', attachments: payload.attachments ?? [], ...(payload.freshContext === true ? { freshContext: true } : {}), updatedAt: now }));
             Object.assign(thread, { status: 'running', activityRunStatus: 'running', activeRunId: run.id, latestRunId: run.id, latestRunStartedAt: now });
             avatars?.afterMessage(thread, payload.text, publish);
-            // A room thread answers with a scripted line a moment later, so a room conversation can be seen.
             if (scenario === 'rooms' && thread.title.startsWith('#')) {
               const answered = run;
-              // "...delegate..." scripts the shape the room has to follow: the run ends with a child
-              // still out and a wake-up run, a moment later, carries the real answer.
               const delegated = /The user.s message:\n[^\n]*delegate/i.test(payload.text);
               setTimeout(() => {
                 if (answered.status !== 'running') return;
@@ -542,7 +519,6 @@ export async function startFakeT3(root: string, port = 0, { scenario = 'basic', 
         if (tag === 'assets.createUrl' && ['workspace-file', 'media-file'].includes(payload.resource?._tag) && library.has(payload.resource.path)) {
           if (!threads.some(thread => thread.id === payload.resource.threadId)) return fail(ws, id, 'Unknown fixture thread');
           const resource = payload.resource;
-          // Mirror T3 AssetAccess's distinct preview and generic-download contracts.
           if (resource._tag === 'workspace-file' && !/\.(html?|pdf|svg|png)$/i.test(resource.path)) return fail(ws, id, 'Only browser documents and images can be previewed.');
           if (resource._tag === 'media-file' && resource.disposition !== 'attachment' && !/\.(wav|mp4|svg|png|html?|pdf)$/i.test(resource.path)) return fail(ws, id, 'Only images, videos, audio, HTML, and PDF files can be previewed.');
           return exit(ws, id, { relativeUrl: '/fixture/' + resource.path + '?signature=fixture%2Bread%2F' + (resource.disposition === 'attachment' ? '&download=1' : '') });

@@ -1,7 +1,3 @@
-// The room turn engine. A room runs one turn at a time: address the members the user asked for,
-// dispatch the framed prompt to each of their room threads, wait for their runs, read the replies
-// and store what the room needs (status, run ids, last reply time). Bot replies are never copied
-// into rooms.json: they stay in their threads.
 import { randomUUID } from "node:crypto";
 import { addressedMembers, chainReply, clip, formatRoomLine, isPass, recordedRoomReply, ROOM_RUN_OVER, type ChainRun, type ChainTask, type ReplyItem, type RoomLine } from "./room-lines.mts";
 import { launchRoomThread, type LaunchDefaults, type RoomBot, type RoomRpc } from "./rooms-threads.mts";
@@ -9,7 +5,6 @@ import { validateAttachments, type Room, type RoomAttachment, type RoomMember, t
 
 export type RoomMessage = { text: string; mentions?: string[]; replyTo?: string | null; attachments?: RoomAttachment[] };
 
-/** `speaker`: the Bot that is waiting or spoke last; its avatar is the notification's (a room has none of its own). */
 export type RoomNotification = { title: string; body: string; url: string; room: string; kind: "waiting" | "finished"; speaker?: string };
 
 export type EngineRpc = RoomRpc & { dispatch(command: object): Promise<unknown> };
@@ -19,10 +14,8 @@ export type EngineDeps = {
   rpc: EngineRpc;
   bots: () => Promise<Map<string, RoomBot>>;
   defaults: () => Promise<LaunchDefaults>;
-  /** A room-level notification. `room` lets the gateway hold it back on a device that has it open. */
   notify?: (payload: RoomNotification) => Promise<void> | void;
   log?: (line: string) => void;
-  /** How often a run's projection is read. Tests pass 0. */
   pollMs?: number;
   nowMs?: () => number;
 };
@@ -38,14 +31,8 @@ type ActiveTurn = { turnId: string; abort: boolean; threads: Map<string, string 
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const nameOfSlug = (slug: string) => slug;
-/** A member's part ended because the room was stopped before its message went out. */
 class StoppedError extends Error {}
 
-/**
- * The members a message addresses. An explicit `mentions` list from the composer wins; otherwise
- * the text is parsed with the same rules the composer uses. Nobody named falls back to
- * `settings.defaultResponder`: the lead, everyone, or nobody at all.
- */
 export function speakersFor(room: Room, message: RoomMessage, nameOf: (slug: string) => string = nameOfSlug): RoomMember[] {
   const available = room.members.filter((member) => member.status !== "unavailable");
   const bySlug = new Map(available.map((member) => [member.slug, member]));
@@ -64,7 +51,6 @@ export function speakersFor(room: Room, message: RoomMessage, nameOf: (slug: str
   return lead ? [lead] : available.slice(0, 1);
 }
 
-/** Lines the member has not seen: the room history after its last turn, newest 24. */
 export function linesFor(room: Room, member: RoomMember, history: RoomLine[] = []): string[] {
   const since = Date.parse(member.lastTurnAt ?? "");
   return history
@@ -73,17 +59,12 @@ export function linesFor(room: Room, member: RoomMember, history: RoomLine[] = [
     .map(formatRoomLine);
 }
 
-/**
- * Round-robin the first speaker of a roundtable turn. The turn index, not a counter, keeps the
- * rotation stable across restarts and queued messages.
- */
 export function rotateSpeakers(members: RoomMember[], by: number): RoomMember[] {
   if (members.length < 2 || by <= 0) return members;
   const offset = by % members.length;
   return [...members.slice(offset), ...members.slice(0, offset)];
 }
 
-/** The framed prompt: who the Bot is in this room, and what just happened. */
 export function promptFor({ room, member, message, lines, nameOf = nameOfSlug }: {
   room: Room;
   member: RoomMember;
@@ -103,8 +84,6 @@ export function promptFor({ room, member, message, lines, nameOf = nameOfSlug }:
     : "Teammates in this room answer independently; they do not see your reply, and mentioning a teammate here does not wake it.";
   const body = lines.length > 0 ? `Recent room:\n${lines.join("\n")}` : "";
   const quote = message.replyTo ? "[replying to a message from the room]" : "";
-  // The message being answered is always there in full, even when it waited in the queue behind a
-  // turn the member already answered.
   const files = message.attachments ?? [];
   const attached = files.length > 0 ? `The user attached: ${files.map((file) => `${file.name} (${file.type === "image" ? "image" : "file"})`).join(", ")}.` : "";
   const asked = message.text.trim()
@@ -115,10 +94,6 @@ export function promptFor({ room, member, message, lines, nameOf = nameOfSlug }:
     .join("\n\n");
 }
 
-/**
- * Members a wave brings back in: the teammates a reply @mentions, or everyone but the speaker for
- * `@all`. Only ready members, and only when the room allows cross-mentions.
- */
 export function crossMentions(replies: { slug: string; text: string }[], room: Room, nameOf: (slug: string) => string = nameOfSlug): RoomMember[] {
   const available = room.members.filter((member) => member.status !== "unavailable");
   const roster = available.map((member) => ({ slug: member.slug, name: nameOf(member.slug) }));
@@ -137,7 +112,6 @@ export function crossMentions(replies: { slug: string; text: string }[], room: R
   return [...next.values()];
 }
 
-/** The files T3 reports on the user message it stored, after claiming a copy for that thread. */
 function claimedAttachments(value: unknown): RoomAttachment[] {
   try {
     return validateAttachments(value);
@@ -147,22 +121,12 @@ function claimedAttachments(value: unknown): RoomAttachment[] {
 }
 
 export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () => {}, pollMs = 1_000, nowMs = () => Date.now() }: EngineDeps) {
-  /** One entry per room with a turn in flight. */
   const active = new Map<string, ActiveTurn>();
-  /** Messages waiting behind the active turn, in arrival order. */
   const queues = new Map<string, QueuedMessage[]>();
-  /** Display names resolved from the Bot list, refreshed on every turn. */
   const names = new Map<string, string>();
   const nameOf = (slug: string) => names.get(slug) ?? slug;
 
-  /**
-   * Everything the room has said: the user's turns plus every member's completed replies, in time
-   * order. `linesFor` then cuts it at the member's own last turn. Only runs the room recorded count:
-   * a message the user sends directly in a member's thread stays out of the room.
-   */
   async function readHistory(room: Room): Promise<RoomLine[]> {
-    // A file named in the history is a fact of the conversation: the members addressed then got a
-    // copy, and a member addressed later only learns that it exists. The name is not a handle.
     const history: RoomLine[] = room.turns
       .filter((turn) => turn.text.trim() !== "" || (turn.attachments?.length ?? 0) > 0)
       .map((turn) => {
@@ -179,8 +143,6 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
       const projection = (await rpc.call("orchestration.getThreadProjection", { threadId }).catch(() => null)) as Projection;
       const items = projection?.turnItems ?? [];
       const runs = projection?.runs ?? [];
-      // One line per run the room recorded, read through its delegated chain so a report that
-      // arrives after the turn closed is still what the other members see next time.
       const registered = room.turns.flatMap((turn) => turn.runs.filter((run) => run.slug === member.slug).map((run) => ({ run, status: turn.status })));
       for (const { run, status } of registered) {
         const reply = recordedRoomReply(items, runs, run, status, projection?.subagents ?? []);
@@ -213,10 +175,6 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
     return updated.members.find((candidate) => candidate.slug === member.slug) ?? member;
   }
 
-  /**
-   * Waits until the run behind `messageId` is terminal, the turn is stopped, or the deadline passes.
-   * `onWaiting` fires once if the member stops for an approval, a question or a secret.
-   */
   async function waitForRun(
     threadId: string,
     messageId: string,
@@ -247,7 +205,6 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
         hooks.onWaiting?.();
       }
       const sent = items.find((item) => item.type === "user_message" && item.messageId === messageId);
-      // T3 stores the message with its claimed copies before the run finishes; report them at once.
       if (!sentSeen && sent) { sentSeen = true; hooks.onSent?.(sent.attachments ?? []); }
       if (run && resolved) {
         const { chain, reply, answerStatus, completedAt } = resolved;
@@ -275,27 +232,18 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
 
     const roster = await bots();
     for (const [slug, bot] of roster) names.set(slug, bot.name);
-    // A member whose Bot was deleted (or can no longer join) never answers, even as the lead.
     room.members = room.members.map((member) => (roster.has(member.slug) ? member : { ...member, status: "unavailable" as const }));
     for (const former of room.formerMembers) if (!names.has(former.slug) && former.name) names.set(former.slug, former.name);
     const launchDefaults = await defaults();
     const history = await readHistory(room);
     const started = nowMs();
-    // Two clocks: one message may not hold the room forever, and each member gets its own wait.
     const turnDeadline = started + room.settings.turnDeadlineMin * 60_000;
     const memberTimeoutMs = room.settings.memberTimeoutMin * 60_000;
     const roundtable = room.settings.mode === "roundtable";
     const maxWaves = roundtable ? room.settings.maxWaves : 1;
     const budget = Math.max(1, room.settings.maxReplies);
-    /** Every time a member spoke in this turn, in order: a roundtable can bring a member back in. */
     const parts: RoomRun[] = [];
-    /** What this turn has said so far, in order: the roundtable's shared floor. */
     const spoken: { slug: string; text: string }[] = [];
-    /**
-     * The files each member's thread already claimed in this turn. A second dispatch to the same
-     * member (a roundtable wave) resends those ids: T3 keeps them as they are, so the file is not
-     * copied twice. Everyone else gets the pending uploads from the message.
-     */
     const claimed = new Map<string, RoomAttachment[]>();
     let claimedByRoom = false;
     let said = 0;
@@ -310,10 +258,7 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
         if (!member.threadId) throw new Error("the member has no thread");
         const messageId = randomUUID();
         state.threads.set(member.slug, member.threadId);
-        // The member's own unseen user messages, then — in a roundtable — what was said before it.
         const floor = roundtable ? spoken.filter((line) => line.slug !== member.slug).map((line) => `${nameOf(line.slug)}: ${line.text}`) : [];
-        // The user's messages from this one on are not history: this one is quoted in full below,
-        // and later ones are still waiting in the queue.
         const before = history.filter((line) => line.author.kind !== "user" || line.at < turn.at);
         if (state.abort) throw new StoppedError();
         const files = claimed.get(member.slug) ?? message.attachments ?? [];
@@ -323,25 +268,19 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
           messageId,
           text: promptFor({ room, member, message, lines: [...linesFor(room, member, before), ...floor], nameOf }),
           attachments: files,
-          // Start over: the member's next message opens a new provider session. T3 refuses this
-          // while the last session still runs background work; the failed part says so below.
           ...(member.fresh === true ? { freshContext: true } : {}),
           createdBy: "agent",
           creationSource: "server",
           dispatchMode: { type: "queue_after_active" },
         });
-        // Accepted: the flag is spent, so a later message continues this new session.
         if (member.fresh === true) {
           member.fresh = false;
           void rooms.setMember(room.id, member.slug, { fresh: false }).catch(() => {});
         }
-        // Stop may have run while this message was on its way; it could not stop a run that did not exist yet.
         if (state.abort) {
           await rpc.dispatch({ type: "thread.stop", threadId: member.threadId, stopDelegatedTasks: true }).catch(() => {});
           throw new StoppedError();
         }
-        // Each member gets its own wait. In a roundtable the fifth speaker must not inherit the
-        // seconds the first four left from one shared deadline.
         const memberDeadline = Math.min(turnDeadline, nowMs() + memberTimeoutMs);
         const result = await waitForRun(member.threadId, messageId, memberDeadline, () => state.abort || active.get(roomId)?.turnId !== turn.id, {
           onRun: (runId) => {
@@ -349,7 +288,6 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
             void rooms.setTurnRun(roomId, turn.id, { slug: member.slug, runId }).catch(() => {});
           },
           onSent: (attachments) => {
-            // T3 claimed a copy for this thread; keep it, which is what the room shows.
             const received = claimedAttachments(attachments);
             if (received.length === 0) return;
             claimed.set(member.slug, received);
@@ -421,9 +359,7 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
         const batch = speakers.slice(0, Math.max(1, budget - said));
         const heard = spoken.length;
         if (roundtable) {
-          // A roundtable hears itself: one at a time, in room order, so each reply can be answered.
           for (const member of batch) {
-            // The time limit counts before each Bot, not only between rounds: a dispatch past it is wasted.
             if (state.abort || said >= budget || nowMs() >= turnDeadline) break;
             await speakOne(member);
           }
@@ -431,8 +367,6 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
           await Promise.all(batch.map((member) => speakOne(member)));
         }
         if (!roundtable || !room.settings.allowCrossMentions || state.abort) break;
-        // A reply that @mentions a teammate brings it back in, even one that already spoke; the
-        // round, reply and time limits bound it.
         speakers = crossMentions(spoken.slice(heard), room, nameOf);
       }
 
@@ -454,17 +388,13 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
       log(`[rooms] turn failed: ${(err as Error).message}`);
       await rooms.patchTurn(roomId, turn.id, { runs: runList(), status: state.abort ? "stopped" : "failed" }).catch(() => {});
     } finally {
-      // Only this turn may release the room: a Stop followed by a new message must not have its
-      // successor's active entry deleted by the turn that is still unwinding.
       if (active.get(roomId)?.turnId === turn.id) active.delete(roomId);
       void drain(roomId);
     }
   }
 
-  /** Marks the turn running and lets it run in the background. The caller owns the active slot. */
   async function begin(roomId: string, turn: RoomTurn, message: RoomMessage): Promise<void> {
     if (active.get(roomId)?.turnId !== turn.id) {
-      // A Stop won the race while the message was being written.
       await rooms.patchTurn(roomId, turn.id, { status: "stopped" }).catch(() => {});
       return;
     }
@@ -477,14 +407,12 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
     });
   }
 
-  /** Runs the next queued message, if any. */
   async function drain(roomId: string): Promise<void> {
     if (active.has(roomId)) return;
     const queue = queues.get(roomId);
     const next = queue?.shift();
     if (!queue || queue.length === 0) queues.delete(roomId);
     if (!next) return;
-    // Reserve the room before the first await: a send or another drain must not start a turn meanwhile.
     active.set(roomId, { turnId: next.turnId, abort: false, threads: new Map() });
     const room = await rooms.get(roomId);
     const turn = room?.turns.find((candidate) => candidate.id === next.turnId);
@@ -507,11 +435,6 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
     isBusy: (roomId: string) => active.has(roomId),
     queued: (roomId: string) => queues.get(roomId)?.length ?? 0,
 
-    /**
-     * A message sent while a turn runs is written down as `queued` and waits its turn, like the
-     * one-to-one composer's queue. The record is persisted before the turn starts, so the room
-     * shows it immediately and a reload/another device sees it too.
-     */
     async send(roomId: string, message: RoomMessage): Promise<{ turn: RoomTurn; queued: boolean }> {
       const room = await rooms.get(roomId);
       if (!room) throw new Error("no such room");
@@ -528,7 +451,6 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
         runs: [],
         ...(files.length > 0 ? { attachments: files } : {}),
       };
-      // Reserve before the first write: two sends in the same tick must not both start a turn.
       const busy = active.has(roomId);
       if (!busy) active.set(roomId, { turnId: turn.id, abort: false, threads: new Map() });
       try {
@@ -542,8 +464,6 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
         const queue = queues.get(roomId) ?? [];
         queue.push({ turnId: turn.id, message: clean });
         queues.set(roomId, queue);
-        // The turn we queued behind may have finished while this message was being written: its
-        // finally drained an empty queue and would leave this one stranded.
         if (!active.has(roomId)) void drain(roomId);
         return { turn, queued: true };
       }
@@ -558,7 +478,6 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
       return { turn, queued: false };
     },
 
-    /** Stop interrupts the members that are answering and clears the queue. */
     async stop(roomId: string): Promise<boolean> {
       const state = active.get(roomId);
       queues.delete(roomId);
@@ -570,7 +489,6 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
       ));
       const room = await rooms.get(roomId);
       const turn = room?.turns.find((candidate) => candidate.id === state.turnId);
-      // A turn that already ended keeps its own verdict; Stop must not rewrite a completed turn.
       if (turn?.status === "running" || turn?.status === "queued") {
         await rooms.patchTurn(roomId, state.turnId, { status: "stopped" });
       }
@@ -578,7 +496,6 @@ export function createRoomEngine({ rooms, rpc, bots, defaults, notify, log = () 
       return true;
     },
 
-    /** A turn that was running or queued when the gateway stopped does not resume. */
     async recover(): Promise<string[]> {
       const interrupted = await rooms.interruptRunning();
       if (interrupted.length > 0) log(`[rooms] marked ${interrupted.length} turn(s) interrupted`);

@@ -1,16 +1,9 @@
 import type { CharacterParts } from "./character.mts";
 
-// T3 Nightly world. Cloud silhouette and palette: ./t3-artwork/.
-// The engine keeps every face and shape-changing state; this skin dresses them in
-// the same night, so its rings, dots and ribbons belong to the sky and the folded
-// body becomes a small planet. Every moving object shares AvatarPlayer's clock,
-// visibility and motion policy.
 const CENTER = 114.27;
 const VIEW_HALF = 125.7;
 const CLOUD_FLOAT = "M7 23.5C7 18.9 10.8 15.2 15.5 15.2C16.9 10.7 21.1 7.5 26.1 7.5C31 7.5 35.2 10.5 36.7 14.8C38.5 13.2 40.9 12.2 43.5 12.2C49.1 12.2 53.7 16.4 54.1 21.8C57 22.2 59.2 24 60 26.5H8.2C7.4 25.7 7 24.7 7 23.5Z";
 
-// The valley: walls climb toward the rim and open around the face. Each puff is
-// [x, y, radius]; puffs nearer the centre sit behind their outer neighbours.
 const PUFFS = {
   far: [[126, 158, 15], [150, 146, 18], [101, 148, 17], [177, 122, 22], [75, 126, 21], [205, 100, 24], [46, 98, 24], [232, 84, 22], [16, 76, 24]],
   middle: [[128, 178, 17], [150, 172, 20], [105, 170, 20], [178, 152, 27], [83, 151, 28], [212, 130, 33], [47, 124, 33], [8, 108, 38], [247, 112, 26]],
@@ -20,8 +13,6 @@ const OVERCAST = [[-6, -8, 30], [36, -14, 34], [84, -8, 30], [130, -16, 36], [17
 const SPARKLES = [[59, 47, 9.5], [100, 22, 6.5], [174, 27, 3.8], [197, 76, 3.2], [29, 92, 3]];
 
 const CALM = { speed: 1, billow: 1, tide: 0, part: 0, light: 1, sparkle: 1, storm: 0, ember: 0, moon: 0, shower: 0, glyph: 0, chorus: 0, beacon: 0, aurora: 0 };
-// Busy skies used to spin a status ring on small avatars; the states themselves act out
-// the work now, so the rim only lights up red for a failure.
 const BUSY = { speed: 1.35, billow: 1.15, tide: -5, part: 5, light: 1.1, sparkle: 1.2 };
 const JOY = { speed: 1.5, billow: 1.8, tide: -9, part: 8, light: 1.25, sparkle: 1.6 };
 const SLEEP = { speed: 0.28, billow: 0.45, tide: 34, part: -14, light: 0.62, sparkle: 0.42, moon: 1 };
@@ -41,7 +32,6 @@ const WEATHER: Record<string, Partial<Weather>> = {
   sad: GLOOM, bored: { ...GLOOM, storm: 0.2 }, confused: { ...GLOOM, storm: 0, tide: 4 },
   angry: { ...STORM, ember: 1 }, scared: STORM, alerting: { ...STORM, ember: 0.6 },
 };
-// Comet paths for the full-face busy states; folded states have the engine's glyphs.
 const ROUTES: Record<string, string | undefined> = { working: "sweep", searching: "sweep" };
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
@@ -52,7 +42,6 @@ const scatter = (n: number) => fract(Math.sin(n * 127.1) * 43758.5453);
 
 type Point = { x: number; y: number };
 type Attrs = Record<string, string | number>;
-// [offset, color, opacity]
 type Stop = [number, string, number?];
 type CloudName = keyof typeof PUFFS;
 interface Puff { el: SVGCircleElement; x: number; y: number; r: number; depth: number; phase: number; drift: number; ox: number; oy: number; vx: number; vy: number; dx: number; dy: number }
@@ -60,7 +49,6 @@ interface Puff { el: SVGCircleElement; x: number; y: number; r: number; depth: n
 export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterParts) {
   const document = svg.ownerDocument;
   const defs = svg.querySelector("defs");
-  // The engine always draws its clip path first.
   const clip = svg.querySelector("clipPath")!;
   const prefix = `${clip.id}-t3`;
   const node = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Attrs, parent?: Node | null): SVGElementTagNameMap[K] => {
@@ -80,8 +68,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
   const skyLight = radial("sky-light", { cx: "68%", cy: "21%", r: "68%" }, [[0, "#5165D8", 0.42], [0.5, "#283075", 0.16], [1, "#111635", 0]]);
   const valleyLight = radial("valley-light", { cx: "54%", cy: "78%", r: "58%" }, [[0, "#a06df0", 0.5], [0.55, "#6646B6", 0.17], [1, "#352066", 0]]);
   const emberLight = radial("ember-light", { cx: "50%", cy: "92%", r: "70%" }, [[0, "#ff5a6e", 0.8], [0.6, "#b02a6a", 0.32], [1, "#3a1050", 0]]);
-  // Banks are one soft mass: lobes lift gently at the crest and settle to a shared
-  // base tone by mid-height, so they layer without reading as separate spheres.
   const CLOUD_BASE = { far: "#29296c", middle: "#413499", near: "#6048bf" };
   const crest = (name: CloudName, tip: string, mid: string) => linear(`crest-${name}`, { x1: 0, y1: 0, x2: 0, y2: 1 }, [[0, tip], [0.2, mid], [0.56, CLOUD_BASE[name]]]);
   const puffFills = { far: crest("far", "#36357f", "#2f2e76"), middle: crest("middle", "#5c4ec0", "#4c3faa"), near: crest("near", "#927ae5", "#7661d3") };
@@ -91,7 +77,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
   const meteorTail = linear("meteor", { x1: "0%", x2: "100%", y1: "0%", y2: "0%" }, [[0, "#af9bff", 0], [0.65, "#c6cfff", 0.35], [1, "#ffffff", 0.95]]);
   const flashFill = radial("flash", { cx: "50%", cy: "30%", r: "72%" }, [[0, "#e9e6ff", 0.95], [0.6, "#a79bff", 0.45], [1, "#6a5cff", 0]]);
 
-  // The engine owns these shapes; a scoped sheet recolours them untouched.
   const glyphInk = linear("glyph", { x1: "0%", y1: "0%", x2: "100%", y2: "100%" }, [[0, "#e6e9ff"], [0.5, "#b7a6ff"], [1, "#8f7bf0"]]);
   for (const layer of svg.querySelectorAll(":scope > g[aria-hidden]")) layer.setAttribute("data-t3-fx", "");
   node("style", {}, defs).textContent = `[data-t3-fx] stop:nth-child(odd){stop-color:#8d9bff}[data-t3-fx] stop:nth-child(even){stop-color:#e7d9ff}[data-t3-fx] rect{fill:#b7a6ff}[data-t3-fx] circle[fill]:not([fill="none"]){fill:#e6e9ff}[data-t3-fx] path[fill^="#"]{fill:#ffffff}`;
@@ -110,7 +95,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
   const valleyGlow = node("rect", { "data-layer": "horizon-glow", ...full, fill: valleyLight }, scene);
   const emberGlow = node("rect", { "data-layer": "ember-glow", ...full, fill: emberLight, opacity: 0 }, scene);
 
-  // Twinkle is per group: cheap to drive and indistinguishable from per-star.
   const starFields = [0, 1, 2, 3, 4, 5].map(i => ({ el: node("g", { "data-layer": `stars-${i}` }, scene), depth: i % 3, phase: i * 1.73, frequency: 0.5 + i * 0.17 }));
   for (let i = 0; i < 78; i++) {
     const x = 6 + fract(i * 0.6180339) * 216;
@@ -126,7 +110,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
     return { el, x, y, phase: i * 1.93 };
   });
 
-  // Curtains hang from above the sky; only their rippling hems are defined.
   const auroraLayer = node("g", { "data-layer": "aurora", opacity: 0, display: "none" }, scene);
   const curtains = auroraFills.map((fill, i) => ({ el: node("path", { "data-curtain": i, fill }, auroraLayer), hem: 82 + i * 11, phase: i * 2.1, pace: 0.5 + i * 0.14 }));
 
@@ -139,7 +122,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
     return el;
   });
 
-  // The comet lives in the sky behind every cloud, so nothing crosses the valley.
   const cometLayer = node("g", { "data-layer": "comet" }, scene);
   const trails = [[0.8, 0.28, 18], [1.5, 0.42, 11], [2.4, 0.75, 5]].map(([width, opacity, length]) => ({ el: node("polyline", { fill: "none", stroke: "#cfd6ff", "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-opacity": opacity, points: "" }, cometLayer), length }));
   const cometSprite = node("g", { "data-comet": "", opacity: 0, transform: "translate(118 240)" }, cometLayer);
@@ -154,7 +136,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
   const buildClouds = (name: CloudName, depth: number) => {
     const layer = node("g", { "data-layer": `clouds-${name}` }, scene);
     const list = PUFFS[name];
-    // The mass keeps the valley solid while its puffs billow independently.
     const outline = [...list].sort((a, b) => a[0] - b[0]);
     node("path", { "data-cloud-mass": name, d: `M-40 270L-40 ${outline[0][1]}${outline.map(([x, y]) => `L${x} ${y}`).join("")}L270 ${outline.at(-1)![1]}L270 270Z`, fill: CLOUD_BASE[name] }, layer);
     list.forEach(([x, y, r], i) => {
@@ -169,7 +150,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
   node("rect", { ...full, fill: flashFill }, lightning);
   const bolt = node("path", { fill: "none", stroke: "#f4f1ff", "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round" }, lightning);
 
-  // Between the banks: lightning silhouettes the middle bank against the far one.
   scene.insertBefore(lightning, skies[1].layer);
 
   skies.push(buildClouds("near", 1));
@@ -185,7 +165,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
   node("path", { d: "M0 -17Q0.8 -0.8 17 0Q0.8 0.8 0 17Q-0.8 0.8 -17 0Q-0.8 -0.8 0 -17Z", fill: "#ffffff" }, beacon);
 
   const rim = node("g", { "data-layer": "rim", fill: "none" }, scene);
-  // A stroke of the body path, unlike a gradient, follows every squash.
   const rimStrokes = [[2, 0.16]].map(([width, opacity]) => node("path", { stroke: "#cfcaff", "stroke-width": width, "stroke-opacity": opacity }, rim));
   const statusArc = node("path", { "data-status-arc": "", stroke: "#ff6b7d", "stroke-width": 11, "stroke-linecap": "round", opacity: 0 }, rim);
 
@@ -211,7 +190,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
   const comet = { x: 118, y: 240 };
   const history: string[] = [];
 
-  // Only called once a measured rect is in hand.
   const toScene = (px: number, py: number) => [CENTER + ((px - rect!.left) / rect!.width - 0.5) * VIEW_HALF * 2, CENTER + ((py - rect!.top) / rect!.height - 0.5) * VIEW_HALF * 2];
   const curtainPath = ({ hem, phase, pace }: { hem: number; phase: number; pace: number }) => {
     const points: [number, number][] = [];
@@ -264,7 +242,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
     for (const { layer, depth } of skies) layer.setAttribute("transform", `translate(${(gaze.x * depth * 11).toFixed(2)} ${(gaze.y * depth * 7 + motion.tide * depth).toFixed(2)})`);
     const wake = pointer && rect?.width ? toScene(pointer.x, pointer.y) : null;
     for (const puff of puffs) {
-      // A swell rolls along the banks; each puff adds its own slow breath.
       const swell = Math.sin(time * 0.7 - puff.phase);
       const breath = Math.sin(time * (0.5 + puff.depth * 0.3) + puff.drift);
       const chorus = motion.chorus * puff.depth * Math.abs(Math.sin(stateTime * 5.4 + puff.x * 0.11) * Math.sin(stateTime * 3.3 + puff.x * 0.27)) * 15;
@@ -274,7 +251,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
       if (dt && detailed) {
         let tx = 0, ty = 0;
         if (wake) {
-          // The pointer ploughs a wake through the clouds, and they spring back.
           const dx = puff.dx + puff.ox - wake[0] + gaze.x * puff.depth * 11;
           const dy = puff.dy + puff.oy - wake[1] + motion.tide * puff.depth;
           const distance = Math.hypot(dx, dy) || 1;
@@ -322,7 +298,6 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
     overcast.setAttribute("transform", `translate(${(Math.sin(time * 0.5) * 5 + gaze.x * 3).toFixed(2)} ${(motion.storm * 34 - 26).toFixed(2)})`);
     moon.setAttribute("opacity", clamp(motion.moon * 1.2, 0, 1).toFixed(3));
     moon.setAttribute("transform", `translate(${(166 + gaze.x * 2).toFixed(2)} ${lerp(-30, 56, ease(clamp(motion.moon, 0, 1))).toFixed(2)})`);
-    // Single strikes several seconds apart: dramatic, and safe for flash sensitivity.
     const stormy = motion.storm > 0.75 && !frozen;
     if (stormy && stateTime > strikeAt) {
       strike = stateTime;
@@ -341,10 +316,8 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
   };
 
   const paintRim = () => {
-    // The engine paints the body path before the skin is attached.
     const path = body.getAttribute("d")!;
     if (path !== bodyPath) { bodyPath = path; for (const el of [...rimStrokes, statusArc]) el.setAttribute("d", path); }
-    // Small avatars can't show the sky's storm, so their rim glows red for it instead.
     const alarm = compact && motion.ember > 0.3;
     const arc = alarm ? (1 - fold) * motion.ember * (0.7 + 0.3 * Math.sin(stateTime * 3.4)) : 0;
     statusArc.setAttribute("opacity", arc > 0.01 ? clamp(arc, 0, 1).toFixed(3) : "0");
@@ -389,9 +362,7 @@ export function decorateT3Avatar(svg: SVGSVGElement, { body, eyes }: CharacterPa
       state = next; route = ROUTES[next] ?? null; target = { ...CALM, ...WEATHER[next] };
     },
     setGazeTarget(point: Point | null) { pointer = point; },
-    // 0 is the full face, 1 the engine's folded overlay body.
     setFold(amount: number) { fold = clamp(amount, 0, 1); },
-    // The bot watches its comet unless a real pointer is around.
     eyeTarget(): Point | null {
       if (pointer) return pointer;
       if (cometAlpha < 0.4 || !rect?.width) return null;

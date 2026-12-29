@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// The `threebot` command: set up, run, update and reach Threebot, the way `t3` does for T3 Code.
 import { existsSync, readFileSync } from "node:fs";
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
@@ -42,7 +41,6 @@ Data, settings and installed versions live in THREEBOT_HOME (default ~/.threebot
 const say = (line = "") => process.stdout.write(line + "\n");
 function fail(message: string, code = 1): never { process.stderr.write(`threebot: ${message}\n`); process.exit(code); }
 
-/** `--name value`, `--name=value`, `--name` (true) and `--no-name` (false). */
 type Flags = Record<string, string | boolean | undefined>;
 function parseArgs(argv: string[]) {
   const flags: Flags = {}, rest: string[] = [];
@@ -59,7 +57,6 @@ function parseArgs(argv: string[]) {
   return { flags, rest };
 }
 
-// ---------- settings ----------
 
 const home = homeDir();
 const envFile = path.join(home, ".env");
@@ -74,7 +71,6 @@ function readEnvFile(file = envFile) {
   }
   return out;
 }
-/** Set KEY=value lines in THREEBOT_HOME/.env, keeping everything else. */
 async function setEnv(values: Record<string, string | number>) {
   let text = existsSync(envFile) ? readFileSync(envFile, "utf8") : "";
   for (const [key, value] of Object.entries(values)) {
@@ -90,13 +86,11 @@ const portOf = () => Number(settings().PORT || 3780);
 const appDirOf = () => path.join(settings().BOTS_ROOT || path.join(home, "bots"), ".botapp");
 const accessStore = () => createAccessStore(path.join(appDirOf(), "access.json"));
 
-/** The CLI the service runs: the `current` link when installed, so an update is only a link swap. */
 function serviceCli() {
   return installedRuntime() ? path.join(runtimePaths(home).current, "server", "cli.mjs") : path.join(here, "cli.mjs");
 }
 const spec = () => serviceSpec({ cli: serviceCli(), home });
 
-/** The fields of the gateway's /api/health answer this file reads. */
 type Health = { ok?: boolean; version?: string };
 async function health(port = portOf(), timeoutMs = 2000): Promise<Health | null> {
   try {
@@ -137,7 +131,6 @@ async function ask(question: string, { secret = false }: { secret?: boolean } = 
     return Buffer.concat(chunks).toString("utf8").split("\n")[0];
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-  // readline's own (untyped) hook for echoing input; replacing it hides what is typed.
   if (secret) (rl as typeof rl & { _writeToOutput: (s: string) => void })._writeToOutput = (s) => { if (s.includes(question)) process.stdout.write(s); };
   const answer = await new Promise<string>((resolve) => rl.question(question, resolve));
   rl.close();
@@ -150,7 +143,6 @@ async function confirm(question: string, yes?: string | boolean) {
   return /^y(es)?$/i.test((await ask(`${question} [y/N] `)).trim());
 }
 
-// ---------- commands ----------
 
 async function up(flags: Flags) {
   await fs.mkdir(home, { recursive: true });
@@ -166,12 +158,10 @@ PORT=${port}
 `, { mode: 0o600 });
     say(`Wrote ${envFile}`);
   } else {
-    // Options given on this run win over what an earlier `up` saved.
     const changed = { ...(flags.port ? { PORT: port } : {}), ...(flags["t3-url"] ? { T3_URL: t3Url } : {}) };
     if (Object.keys(changed).length) { await setEnv(changed); say(`Updated ${envFile}`); }
   }
 
-  // A T3 token lets the gateway drive T3 Code. Reuse one, or ask the local t3 for a new one.
   const haveToken = process.env.T3_TOKEN || settings().T3_TOKEN || (existsSync(settings().T3_TOKEN_FILE || tokenFile) && readFileSync(settings().T3_TOKEN_FILE || tokenFile, "utf8").trim());
   if (!haveToken) {
     const t3 = findT3();
@@ -235,7 +225,6 @@ async function status(flags: Flags) {
 
 async function update(flags: Flags, rest: string[]) {
   const from = currentVersion();
-  // An update (not --check) writes its failures to logs/update.log, the same whoever started it.
   const stop: (message: string) => never = (message) => { if (!flags.check) updateLogger(home, { print: null })(`Update failed: ${message}`); fail(message); };
   const release = await findRelease({ version: rest[0], channel: flags.preview ? "preview" : "stable" }).catch((error) => stop(error instanceof Error ? error.message : String(error)));
   if (!release) stop(rest[0] ? `There is no release ${rest[0]}.` : "There are no releases yet.");
@@ -245,7 +234,6 @@ async function update(flags: Flags, rest: string[]) {
   if (!newer && !rest[0]) return say(`Threebot ${from} is up to date.`);
   if (compareVersions(release.version, from) < 0 && !flags["allow-downgrade"]) fail(`${release.version} is older than ${from}. Pass --allow-downgrade to go back anyway.`);
 
-  // From here on every step is also written there.
   const log = updateLogger(home);
   log(`Updating Threebot ${from} → ${release.version}`);
   try {
@@ -267,7 +255,6 @@ async function update(flags: Flags, rest: string[]) {
       log(`Threebot ${release.version} is running.${removed.length ? ` Removed ${removed.join(", ")}.` : ""}`);
       return;
     }
-    // The new version never answered: put the old one back.
     log(`${release.version} didn't answer; rolling back`);
     const back = await rollback(home);
     await restartService(spec());
@@ -310,7 +297,6 @@ async function tailscaleCommand([action = "status"]: string[], { restart = true 
     return say(saved?.enabled && state.dnsName ? `Threebot: ${tailnetUrl(state.dnsName, saved.httpsPort)}` : "Threebot: not served. Run `threebot tailscale on`.");
   }
   if (action === "off") {
-    // Only remove the route if it still points at Threebot's listener.
     if (saved?.httpsPort && serveOwner(await ts.serveConfig(), saved.httpsPort) === `http://127.0.0.1:${saved.port}`) await ts.unserve(saved.httpsPort).catch(() => {});
     await store.update({ tailscale: { ...saved, enabled: false } });
     say("Tailscale link off.");
@@ -358,7 +344,6 @@ async function passwordCommand() {
   if (first.length < MIN_PASSWORD) fail(`Use at least ${MIN_PASSWORD} characters.`);
   if (process.stdin.isTTY && (await ask("Again: ", { secret: true })) !== first) fail("The passwords don't match.");
   await accessStore().update({ password: await hashPassword(first) });
-  // A new session secret signs out every device that signed in before.
   await fs.mkdir(appDirOf(), { recursive: true });
   await fs.writeFile(path.join(appDirOf(), "session-secret"), randomBytes(32).toString("hex"), { mode: 0o600 });
   say("Password set. Every device signs in again with it.");
@@ -384,7 +369,6 @@ async function bridgeCommand(args: string[]) {
   if (action === "install" && result.changed) say("Restart Antigravity or start a new T3 thread to load it.");
 }
 
-// Every command reads THREEBOT_HOME/.env, without overriding the real environment.
 for (const [k, v] of Object.entries(readEnvFile())) if (process.env[k] === undefined) process.env[k] = v;
 const { flags, rest } = parseArgs(process.argv.slice(2));
 const [command, ...args] = rest;

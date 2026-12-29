@@ -1,5 +1,3 @@
-// A voice call over the ordinary conversation: speech becomes a normal message
-// and the Bot's finished reply is read aloud, then the microphone reopens.
 
 export type VoicePhase = "listening" | "sending" | "thinking" | "speaking" | "muted" | "ended" | "error";
 export type VoiceState = { phase: VoicePhase; muted: boolean; heard: string; error: string | null };
@@ -18,7 +16,6 @@ export type RecognitionLike = {
 
 export type VoiceDeps = {
   createRecognition: () => RecognitionLike;
-  /** Starts speech and returns its cancel function. */
   speak: (text: string, done: () => void) => () => void;
   send: (text: string) => Promise<void>;
   onChange: (state: VoiceState) => void;
@@ -32,10 +29,6 @@ const BLOCKED = new Set(["not-allowed", "service-not-allowed"]);
 const MAX_QUICK_ENDS = 4;
 const QUICK_END_MS = 1000;
 
-/**
- * Speech recognition doesn't reliably prompt for the microphone on Android, so
- * ask directly from the tap. Returns what went wrong, or null when it can proceed.
- */
 export async function requestMicrophone() {
   const devices = navigator.mediaDevices;
   if (!devices?.getUserMedia) return null;
@@ -46,7 +39,6 @@ export async function requestMicrophone() {
   } catch (error) {
     const name = error instanceof Error ? error.name : "";
     const message = error instanceof Error ? error.message : String(error);
-    // The browser's own reason is what separates a system block from a site block.
     const state = await navigator.permissions?.query({ name: "microphone" as PermissionName }).then((status) => status.state, () => "unknown") ?? "unknown";
     const detail = `(${name || "Error"}: ${message}; site permission: ${state})`;
     if (name === "NotAllowedError" || name === "SecurityError") {
@@ -60,7 +52,6 @@ export async function requestMicrophone() {
 }
 const NEEDS_INPUT = "I need your input on screen.";
 
-/** What a listener should hear: prose, without Markdown syntax or anything unreadable. */
 export function speakableText(markdown: string) {
   return markdown
     .replace(/```[\s\S]*?```/g, " Code block. ")
@@ -75,7 +66,6 @@ export function speakableText(markdown: string) {
     .slice(0, 2000);
 }
 
-/** Browsers stop long utterances, so speech is queued a sentence at a time. */
 export function speechChunks(text: string, limit = 180) {
   const chunks: string[] = [];
   for (const sentence of text.match(/[^.!?]+[.!?]*\s*/g) ?? []) {
@@ -96,7 +86,6 @@ export class VoiceSession {
   private announced = false;
   private startedAt = 0;
   private quickEnds = 0;
-  /** Only a call that actually exchanged speech belongs in the transcript. */
   spoke = false;
 
   constructor(private deps: VoiceDeps) {}
@@ -153,7 +142,6 @@ export class VoiceSession {
       this.recognition = null;
       if (failed || this.ended || this.state.phase !== "listening") return;
       if (finalText) { this.quickEnds = 0; void this.submit(finalText); return; }
-      // Without this, a recognizer that stops at once would look like it's listening.
       this.quickEnds = Date.now() - opened < QUICK_END_MS ? this.quickEnds + 1 : 0;
       if (this.quickEnds >= MAX_QUICK_ENDS) this.update({ phase: "error", error: "Voice recognition isn't responding on this device. Hang up and try again." });
       else (this.deps.schedule ?? ((run, ms) => { setTimeout(run, ms); }))(() => { if (this.state.phase === "listening" && !this.recognition) this.listen(); }, 250);
@@ -175,7 +163,6 @@ export class VoiceSession {
     }
   }
 
-  /** Follows the transcript; a reply is spoken only once its run has finished. */
   observe({ replyId, replyText, working, waiting }: VoiceObservation) {
     this.latestReply = replyId;
     if (this.state.phase !== "thinking") return;
@@ -200,7 +187,6 @@ export class VoiceSession {
     });
   }
 
-  /** Stops the Bot's speech and goes straight back to listening. */
   skip() {
     if (this.state.phase !== "speaking") return;
     const cancel = this.cancelSpeech;
@@ -220,7 +206,6 @@ export class VoiceSession {
     } else if (!muted && this.state.phase === "muted") this.listen();
   }
 
-  /** Ends the call and returns its length in seconds. */
   end() {
     if (this.ended) return 0;
     const recognition = this.recognition;
@@ -242,14 +227,11 @@ export function browserRecognition(): (() => RecognitionLike) | null {
 
 export const VOICE_SETTINGS_KEY = "bot.voice";
 export const VOICE_SETTINGS_EVENT = "bot-voice-settings-changed";
-/** `t3`: dictate through T3 Code even when the browser can recognise speech. */
 export type VoiceSettings = { voice: string | null; rate: number; lang: string; t3: boolean };
 
-/** The browser's language. A saved language only overrides it. */
 export function defaultVoiceLang(): string {
   return (typeof navigator !== "undefined" && navigator.language) || "en-US";
 }
-/** The language to listen and speak in: the saved one, or the browser's. */
 export const voiceLang = (settings: Pick<VoiceSettings, "lang">) => settings.lang || defaultVoiceLang();
 
 export function readVoiceSettings(): VoiceSettings {
@@ -264,7 +246,7 @@ export function readVoiceSettings(): VoiceSettings {
         t3: t3 === true,
       };
     }
-  } catch { /* Storage may be unavailable or hold an older value. */ }
+  } catch {  }
   return { voice: null, rate: 1, lang: "", t3: false };
 }
 
@@ -276,13 +258,11 @@ export function saveVoiceSettings(patch: Partial<VoiceSettings>): VoiceSettings 
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(VOICE_SETTINGS_EVENT, { detail: next }));
     }
-  } catch { /* Storage may be unavailable */ }
+  } catch {  }
   return next;
 }
 
 type VoiceLike = { voiceURI: string; lang: string; default: boolean };
-/** The saved voice, else the browser's default voice when it speaks the language, else one for the
- * same region (en-GB, not the first English voice listed), else any for the same language. */
 export function pickVoice<T extends VoiceLike>(voices: readonly T[], saved: string | null, lang: string): T | null {
   const tag = (value: string) => value.replace("_", "-").toLowerCase();
   const want = tag(lang);

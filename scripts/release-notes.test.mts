@@ -29,7 +29,6 @@ test("reads GitHub's What's Changed list and leaves New Contributors out", () =>
 test("counts each person once and skips bots, by GitHub's answer or by name", () => {
   const changes = readChanges(GENERATED);
   assert.equal(countContributors(changes), 3, "dependabot and renovate[bot] are known bots");
-  // GitHub says PR 4's author is an app, though its name looks like a person's.
   const authors = new Map([[4, { login: "bob", bot: true }], [1, { login: "Alice", bot: false }]]);
   assert.equal(countContributors(changes, authors), 2);
   assert.equal(countContributors([]), 0);
@@ -53,7 +52,6 @@ test("reads highlights, drops PR references and refuses more than seven or a mis
 test("Plus N more counts what the highlights don't cover", () => {
   const changes = readChanges(GENERATED);
   assert.equal(formatFooter(changes, readHighlights("- **Push.** A sentence. (#4)\n- **Mac.** A sentence. (#6, #1)")), "### Plus 3 more changes.");
-  // Without PR references each highlight covers one change.
   assert.equal(formatFooter(changes, readHighlights("- **Push.** A sentence.")), "### Plus 5 more changes.");
   assert.equal(formatFooter(changes, []), "**6 changes.**");
   const fixes = readChanges(`* fix: one by @a in ${pr(1)}\n* fix(web): two by @a in ${pr(2)}\n* perf: three by @a in ${pr(3)}\n* Big feature by @a in ${pr(4)}`);
@@ -97,7 +95,6 @@ test("the command asks gh for the notes and the authors, then writes the body", 
     assert.equal(calls[1][1], "graphql");
     assert.match(calls[1].join(" "), /pr1: pullRequest\(number: 1\).*pr6: pullRequest\(number: 6\)/);
     const body = await readFile(out, "utf8");
-    // bob is a Bot by GitHub's answer; dependabot and renovate[bot] by name.
     assert.match(body, /^\*\*v0\.1\.7\*\* · 6 changes from 2 contributors\n/);
     assert.match(body, /### Plus 5 more changes\./);
   } finally { await rm(dir, { recursive: true, force: true }); }

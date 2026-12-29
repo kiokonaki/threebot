@@ -3,7 +3,6 @@ import { createExecutorClient, type ExecutorApp } from './executor-client.mts';
 
 const VERSIONS = new Set(['2025-03-26', '2025-06-18', '2025-11-25']);
 const TOOL_NAMES = new Set(['skills', 'search', 'describe', 'call', 'execute', 'resume']);
-// JSON-RPC messages from the Executor MCP server, checked field by field below.
 type Json = Record<string, any>;
 type Found = { found: true; value: unknown } | { found: false };
 export interface ExecutorProbeOptions { fetch?: typeof globalThis.fetch; timeoutMs?: number; maxResponseBytes?: number }
@@ -27,7 +26,6 @@ function responseResult(value: unknown, id: number | undefined): Found {
   return { found: false };
 }
 
-/** Read only until our JSON-RPC response, not until an SSE connection closes. */
 async function readResponse(response: Response, id: number | undefined, maxBytes: number): Promise<unknown> {
   const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   if (!(['application/json', 'text/event-stream'] as (string | undefined)[]).includes(type) || !response.body) { await response.body?.cancel(); throw protocolFailure(); }
@@ -67,7 +65,6 @@ function searchFailed(value: unknown) {
   return object(value) && (value.isError === true || value.ok === false || value.error != null || value.approvalUrl != null);
 }
 
-/** A dedicated, read-only MCP session. No app tools, approvals or existing sessions are used. */
 export async function probeExecutorMcp(profile: ExecutorProfile | null | undefined, { fetch: request = globalThis.fetch, timeoutMs = 20_000, maxResponseBytes = 2 * 1024 * 1024 }: ExecutorProbeOptions = {}): Promise<ExecutorProbeResult> {
   let token: string;
   try { token = executorCredential(profile); } catch { throw failure('CREDENTIAL', 'Executor server credential is unavailable'); }
@@ -133,7 +130,6 @@ export async function probeExecutorMcp(profile: ExecutorProfile | null | undefin
   return result!;
 }
 
-/** HTTP account metadata plus the dedicated MCP probe; credentials never enter the report. */
 export async function checkExecutor(configuration: ExecutorConfiguration | null | undefined, { appId, ...options }: { appId?: string } & ExecutorProbeOptions = {}) {
   const profile = configuration?.profile;
   try { if (!profile || !executorCredential(profile)) throw new Error(); }

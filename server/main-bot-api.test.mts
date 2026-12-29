@@ -10,8 +10,6 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import type { Bot } from './main-bot.mts';
 
-// This gateway only sees temporary fixture directories and an unreachable local T3 port.
-// It never reads real credentials, connects to a real T3, or changes a user's Bots.
 test('gateway main-Bot endpoints persist replacement and reject unsafe hides/deletes', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'main-bot-api-'));
   const botsRoot = path.join(root, 'bots');
@@ -27,7 +25,6 @@ test('gateway main-Bot endpoints persist replacement and reject unsafe hides/del
   await once(socket, 'listening');
   const { port } = socket.address() as net.AddressInfo;
   await new Promise((resolve) => socket.close(resolve));
-  // Typed through a cast so the closures below that assign it don't leave it narrowed to null.
   let processHandle = null as ChildProcessByStdio<null, Readable, Readable> | null;
   try {
     const start = async () => {
@@ -58,7 +55,6 @@ test('gateway main-Bot endpoints persist replacement and reject unsafe hides/del
     };
     const request = async (route: string, method = 'GET', body?: unknown) => {
       const response = await fetch(`http://127.0.0.1:${port}${route}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-      // The gateway's JSON replies, read field by field by the assertions below.
       return { status: response.status, body: (await response.json()) as any };
     };
     const mcp = async (token: string, body: unknown) => {
@@ -80,7 +76,6 @@ test('gateway main-Bot endpoints persist replacement and reject unsafe hides/del
     assert.equal((await request('/api/main-bot', 'PUT', { slug: 'missing' })).status, 404);
     assert.equal((await request('/api/main-bot', 'PUT', null)).status, 400);
 
-    // Instructions: the owner's part is editable; the managed block is left alone.
     const agents = path.join(botsRoot, 'alpha', 'AGENTS.md');
     await writeFile(agents, '<!-- bot:managed:start -->\n# You are Alpha\n\nManaged text.\n<!-- bot:managed:end -->\n\n## Mine\n- Review code.\n');
     const instructionsResponse = await request('/api/instructions?slug=alpha');
@@ -93,20 +88,16 @@ test('gateway main-Bot endpoints persist replacement and reject unsafe hides/del
     assert.match(rewritten, /## Mine\n- Be direct\.\n$/u);
     assert.equal((await request('/api/instructions', 'PUT', { slug: 'alpha', text: 'stale', expectedRevision: instructionsResponse.body.revision })).status, 409);
 
-    // A new Bot can be born with its owner's instructions.
     const created = await request('/api/bots', 'POST', { name: 'Gamma', instructions: '## What this Bot does\n- Keep the docs true.\n' });
     assert.equal(created.status, 200, JSON.stringify(created.body));
     const gammaAgents = await readFile(path.join(botsRoot, 'gamma', 'AGENTS.md'), 'utf8');
     assert.match(gammaAgents, /## What this Bot does\n- Keep the docs true\.\n/u);
     assert.match(gammaAgents, /<!-- bot:managed:start -->/u);
-    // Leave the rest of this fixture as it was: two Bots, one main.
     assert.equal((await request('/api/bots/gamma', 'DELETE')).status, 200);
-    // The same 12k cap as the tab applies before the folder exists.
     const tooLong = await request('/api/bots', 'POST', { name: 'Delta', instructions: 'x'.repeat(12_001) });
     assert.equal(tooLong.status, 400);
     assert.equal((await request('/api/bots')).body.bots.some((bot: Bot) => bot.slug === 'delta'), false);
     assert.equal((await request('/api/bots/missing', 'PUT', { primary: true })).status, 404);
-    // A colour is a palette name or a hex colour, stored as "#rrggbb"; anything else is refused.
     assert.equal((await request('/api/bots/alpha', 'PUT', { color: '#3FA7D6' })).body.color, '#3fa7d6');
     assert.equal((await request('/api/bots/alpha', 'PUT', { color: '#3fa' })).body.color, '#33ffaa');
     assert.equal((await request('/api/bots/alpha', 'PUT', { color: 'violet' })).body.color, 'violet');

@@ -7,8 +7,6 @@ type View = { top: number; followLatest: boolean; content: Map<string, ContentOf
 
 const HISTORY_BATCH = 20;
 
-// View state belongs to the conversation, including when Chat is unmounted.
-// Keep DOM nodes out of this cache so leaving a conversation releases its tree.
 const views = new Map<string, View>();
 function viewFor(threadKey: string) {
   let view = views.get(threadKey);
@@ -42,8 +40,6 @@ export function useChatScroll({ threadKey, loaded, entries }: { threadKey: strin
   const [showJump, setShowJump] = useState(!view.followLatest);
   const [, refreshHistory] = useState(0);
   const prepend = useRef<{ key: string; top: number; height: number } | null>(null);
-  // Keep the oldest displayed entry when new content arrives. Initial snapshots
-  // start at the latest batch; unrelated shell updates never expand history.
   if (loaded) {
     if (view.entryCount > view.visibleCount && entries.length > view.entryCount) view.visibleCount += entries.length - view.entryCount;
     view.entryCount = entries.length;
@@ -55,8 +51,6 @@ export function useChatScroll({ threadKey, loaded, entries }: { threadKey: strin
     if (element.scrollTop === top && element.scrollLeft === left) return;
     element.scrollTop = top;
     element.scrollLeft = left;
-    // Browsers clamp offsets and dispatch scroll asynchronously. Ignore that
-    // event rather than replacing the saved position with a loading clamp.
     written.current.set(element, { top: element.scrollTop, left: element.scrollLeft });
   };
   const restore = () => {
@@ -86,7 +80,6 @@ export function useChatScroll({ threadKey, loaded, entries }: { threadKey: strin
       setShowJump(true);
     };
     element?.addEventListener("chat-search-reveal", revealSearch);
-    // Browser anchoring must not fight restoration while images/layout settle.
     if (element && !view.followLatest) element.style.overflowAnchor = "none";
     setShowJump(!view.followLatest);
     restore();
@@ -102,8 +95,6 @@ export function useChatScroll({ threadKey, loaded, entries }: { threadKey: strin
     };
   }, [threadKey, view, loaded]);
 
-  // Streaming text and status updates may change height without changing the
-  // number of entries. Readers away from the bottom keep their position.
   useLayoutEffect(() => {
     const pending = prepend.current;
     const element = scroller.current;
@@ -146,8 +137,6 @@ export function useChatScroll({ threadKey, loaded, entries }: { threadKey: strin
     written.current.delete(target);
     if (expected && target.scrollTop === expected.top && target.scrollLeft === expected.left) return;
     if (target === element) {
-      // A shrinking transcript can clamp scrollTop before ResizeObserver runs.
-      // That is layout, not a new reading position chosen by the user.
       if (current.restoring && (current.height !== element.scrollHeight || current.viewportHeight !== element.clientHeight)) { restore(); return; }
       onUserScrollIntent();
     } else {

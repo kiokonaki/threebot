@@ -21,7 +21,6 @@ test("an adopted Bot's Library is .bot/library, and its files keep their own nam
   const workspace = { workspaceRoot: '/work/repo', threadId: 'main', libraryDir: '.bot/library' };
   const entries = workspaceListingEntries({ entries: [{ path: '.bot/library/report.html', kind: 'file' }, { path: '.bot/library/sub', kind: 'directory' }] }, workspace);
   assert.deepEqual(entries.map((e: { title: string; resource: { path: string } }) => [e.title, e.resource.path]), [['report.html', '.bot/library/report.html']]);
-  // A listing from outside the Bot's Library is refused, as for any Bot.
   assert.throws(() => workspaceListingEntries({ entries: [{ path: 'library/x.html', kind: 'file' }] }, workspace));
   assert.throws(() => workspaceListingEntries({ entries: [{ path: '.bot/library/x.html', kind: 'file' }] }, { workspaceRoot: '/bots/a', threadId: 'main' }));
   const linked = conversationLibrary([{ type: 'assistant_message', text: 'See [the report](.bot/library/report.html)', startedAt: '2026-01-01T00:00:00Z' }], workspace);

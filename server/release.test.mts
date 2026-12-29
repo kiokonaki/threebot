@@ -22,7 +22,6 @@ import {
   type FetchJson,
 } from "./release.mts";
 
-// A Buffer stands in for the ArrayBuffer a real response gives: download() copies either with Buffer.from.
 const json = (value: unknown) => ({ ok: true, status: 200, json: async () => value, arrayBuffer: async () => Buffer.from(JSON.stringify(value)) as unknown as ArrayBuffer });
 const release = (tag: string, extra: Record<string, unknown> = {}) => ({ tag_name: tag, draft: false, prerelease: false, body: `notes ${tag}`, html_url: `https://example.test/${tag}`, assets: [
   { name: `threebot-${tag.slice(1)}.tar.gz`, browser_download_url: `https://dl.test/${tag}/threebot-${tag.slice(1)}.tar.gz` },
@@ -78,7 +77,6 @@ test("a release installs only when its checksum matches, then activates, rolls b
     const sum = createHash("sha256").update(archive).digest("hex");
     return { release: { version, archive: `https://dl.test/${version}.tgz`, sums: `https://dl.test/${version}.sums` }, files: { [`https://dl.test/${version}.tgz`]: tamper ? Buffer.concat([archive, Buffer.from("x")]) : archive, [`https://dl.test/${version}.sums`]: Buffer.from(`${sum}  threebot-${version}.tar.gz\n`) } };
   };
-  // A no-op stand-in for npm: installRelease runs `npm ci`, which we don't need here.
   const npm = path.join(tmpdir(), `noop-npm-${process.pid}${process.platform === "win32" ? ".cmd" : ""}`);
   writeFileSync(npm, process.platform === "win32" ? "@exit /b 0\r\n" : "#!/bin/sh\nexit 0\n");
   if (process.platform !== "win32") chmodSync(npm, 0o755);
@@ -133,14 +131,14 @@ test("the stored answer serves every tab until a check is due, and failures back
   await Promise.all([check(), check(), check()]);
   assert.equal(calls, 1);
   for (t = 0; t < 60 * minute; t += minute) await check();
-  assert.equal(calls, 4); // one call each 15 minutes over the hour
+  assert.equal(calls, 4);
   t = 60 * minute; fail = true;
   const failed = await check();
   assert.deepEqual([failed.updateAvailable, failed.latest?.version, failed.checkedAt], [true, "0.1.2", new Date(t).toISOString()]);
   assert.match(failed.error!, /403/);
-  t += 14 * minute; await check(); assert.equal(calls, 5); // waits the full period after the first failure
+  t += 14 * minute; await check(); assert.equal(calls, 5);
   t += minute; await check(); assert.equal(calls, 6);
-  t += 29 * minute; await check(); assert.equal(calls, 6); // then twice as long
+  t += 29 * minute; await check(); assert.equal(calls, 6);
   t += minute; fail = false; assert.equal((await check()).error, null);
   assert.equal(calls, 7);
 });
@@ -171,7 +169,6 @@ test("the update check also carries the running release's notes, whole, for what
   const status = await createUpdateChecker({ env: {}, version: "0.1.6", fetchImpl: list })();
   assert.equal(status.latest?.version, "0.1.7");
   assert.equal(status.latest?.notes.length, `notes v0.1.7 ${long}`.length, "a full changelog isn't cut at 4,000 characters");
-  // The running release needs no download assets to show its notes.
   assert.deepEqual(status.current, { version: "0.1.6", url: "https://example.test/v0.1.6", notes: "notes v0.1.6", publishedAt: null });
   const dev = await createUpdateChecker({ env: {}, version: "0.1.8", fetchImpl: list })();
   assert.equal(dev.current, null);
@@ -214,7 +211,7 @@ test("createUpdateChecker passes ETag and reuses cache on HTTP 304 Not Modified"
   assert.equal(calls, 1);
   assert.equal(receivedHeaders!["if-none-match"], undefined);
 
-  t = 16 * 60 * 1000; // the next scheduled check
+  t = 16 * 60 * 1000;
   const second = await check();
   assert.equal(second.updateAvailable, true);
   assert.equal(second.latest?.version, "0.2.0");
@@ -222,7 +219,6 @@ test("createUpdateChecker passes ETag and reuses cache on HTTP 304 Not Modified"
   assert.equal(calls, 2);
   assert.equal(receivedHeaders!["if-none-match"], '"v1-etag"');
 
-  // "Check now" bypasses the cache: no If-None-Match, so GitHub sends the whole, newer list.
   const forced = await check({ force: true });
   assert.equal(calls, 3);
   assert.equal(receivedHeaders!["if-none-match"], undefined);
@@ -241,7 +237,6 @@ test("createUpdateChecker reports rate limit reset time on HTTP 403 with x-ratel
   assert.match(status.error!, /rate limit exceeded/i);
   assert.match(status.error!, /resets at/i);
 
-  // A 403 with requests left is some other refusal, not the rate limit.
   const forbidden = await createUpdateChecker({ env: {}, fetchImpl: async () => ({ ok: false, status: 403, headers: { "x-ratelimit-remaining": "42" } }) })();
   assert.equal(forbidden.error, "Couldn't list releases (HTTP 403)");
 });

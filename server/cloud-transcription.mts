@@ -1,23 +1,14 @@
-// Dictation transcribed by a hosted model (OpenAI or Gemini) instead of the browser or T3 Code.
-// The browser records and sends 16 kHz mono WAV here; the gateway adds the API key and calls the
-// provider, so the key never reaches the browser. Off until the user picks a provider and saves a key.
-// Keys are stored encrypted with the Vault's key, in their own file.
 import fs from "node:fs/promises";
 import { decrypt, encrypt, loadOrCreateKey, writeAtomic, type VaultEnvelope } from "./vault.mts";
 
 export const PROVIDERS = ["openai", "gemini"] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
-/** Models each provider offers for recorded speech. The first is the default. */
 export const MODELS: Record<Provider, readonly string[]> = {
-  // Dictation streams to OpenAI live (see relayLiveDictation). gpt-live-transcribe writes word by word and,
-  // measured on mixed Turkish and English, kept English terms that gpt-4o-transcribe garbled when it
-  // transcribed each pause on its own. gpt-4o-transcribe and gpt-4o-mini-transcribe shut down on 2027-02-26.
   openai: ["gpt-live-transcribe", "gpt-4o-transcribe", "gpt-transcribe", "gpt-4o-mini-transcribe"],
   gemini: ["gemini-3.5-transcribe"],
 };
 
-/** 5 minutes of 16 kHz mono 16-bit PCM is 9.6 MB; OpenAI accepts at most 25 MB. */
 export const MAX_AUDIO_BYTES = 12 * 1024 * 1024;
 const TIMEOUT_MS = 90_000;
 
@@ -33,7 +24,6 @@ function httpError(status: number, message: string) {
 
 const isProvider = (value: unknown): value is Provider => PROVIDERS.includes(value as Provider);
 
-/** The language hints both providers take: the user's voice language plus English, for mixed speech. */
 export function languageHints(lang: string): { iso: string[]; bcp47: string[] } {
   const tag = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(lang) ? lang : "";
   const base = tag.split("-")[0] ?? "";
@@ -109,8 +99,6 @@ export function createCloudTranscription({ file, keyFile, fetch: request = globa
       if (provider === "openai") {
         const form = new FormData();
         form.set("file", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "speech.wav");
-        // gpt-transcribe takes a list of possible languages; the older models take one.
-        // gpt-live-transcribe only streams; its file counterpart is gpt-transcribe.
         const fileModel = model === "gpt-live-transcribe" ? "gpt-transcribe" : model;
         form.set("model", fileModel);
         if (fileModel === "gpt-transcribe") for (const code of hints.iso) form.append("languages[]", code);
@@ -134,7 +122,6 @@ export function createCloudTranscription({ file, keyFile, fetch: request = globa
     return extractText(provider, data);
   }
 
-  /** The key and model for a live session, or why there can't be one. */
   async function liveTarget() {
     const stored = await load();
     if (stored.provider !== "openai" || !stored.keys.openai) throw httpError(409, "Live dictation needs OpenAI. Turn it on in Settings › Beta.");
@@ -144,7 +131,6 @@ export function createCloudTranscription({ file, keyFile, fetch: request = globa
   return { status, update, transcribe, liveTarget };
 }
 
-/** Stop accepting audio after five minutes; the final transcript has a separate grace period. */
 export const MAX_LIVE_MS = 5 * 60 * 1000;
 const MAX_LIVE_AUDIO_BYTES = 300 * 24_000 * 2;
 export const MAX_LIVE_FRAME_BYTES = 96_000;
@@ -152,7 +138,6 @@ const MAX_LIVE_BUFFERED_BYTES = 1024 * 1024;
 export const LIVE_CONNECT_MS = 10_000;
 const FINISH_MS = 8_000;
 
-/** The parts of a WebSocket both ends use: `ws` on the server, a fake in tests. */
 export type LiveSocket = {
   readonly readyState: number;
   readonly bufferedAmount: number;
@@ -165,7 +150,6 @@ export type LiveSocket = {
 };
 const OPEN = 1;
 
-/** OpenAI's session settings: the live model has no voice detection, so the session commits once at the end. */
 export function liveSessionConfig(model: string, lang: string) {
   const hints = languageHints(lang);
   const live = model === "gpt-live-transcribe";
@@ -183,11 +167,6 @@ export function liveSessionConfig(model: string, lang: string) {
   };
 }
 
-/**
- * Relays one dictation: the browser sends 24 kHz mono PCM16 frames and {"type":"stop"}; OpenAI's text
- * comes back as {"type":"committed", item, previous}, {"type":"delta"|"done", item, text}
- * and {"type":"error", message}. The key stays here.
- */
 export function relayLiveDictation(client: LiveSocket, upstream: LiveSocket, { model, lang, maxMs = MAX_LIVE_MS, finishMs = FINISH_MS, connectMs = LIVE_CONNECT_MS, log = console }: { model: string; lang: string; maxMs?: number; finishMs?: number; connectMs?: number; log?: Pick<Console, "warn"> }) {
   const pending = new Set<string>();
   const queued: string[] = [];
@@ -231,10 +210,7 @@ export function relayLiveDictation(client: LiveSocket, upstream: LiveSocket, { m
     finishTimer = setTimeout(() => finish(), finishMs);
     if (audioBytes) {
       awaitingFlush = true;
-      // Always commit the tail: a delayed VAD acknowledgement says nothing about newer audio.
       toUpstream({ type: "input_audio_buffer.commit" });
-      // No more audio is accepted. Clearing the now-committed buffer provides a distinct flush
-      // acknowledgement, so an older VAD commit/completion cannot close the final turn early.
       toUpstream({ type: "input_audio_buffer.clear" });
     }
     maybeFinish();
@@ -277,7 +253,6 @@ export function relayLiveDictation(client: LiveSocket, upstream: LiveSocket, { m
         toClient({ type: "error", message: "OpenAI couldn't transcribe part of that." });
         return maybeFinish();
       case "error":
-        // Stopping right after a phrase was committed leaves nothing to commit; that's fine.
         if (stopping && event.error?.code === "input_audio_buffer_commit_empty") return;
         log.warn(`live dictation: OpenAI error ${event.error?.code ?? ""}`);
         toClient({ type: "error", message: `OpenAI: ${providerMessage(event.error?.message) || "error"}` });
@@ -292,7 +267,6 @@ export function relayLiveDictation(client: LiveSocket, upstream: LiveSocket, { m
     if (isBinary) {
       if (stopping) return;
       let frame = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
-      // An odd byte count can't be PCM16; drop it rather than shift every later sample.
       if (!frame.length || frame.length % 2 || frame.length > MAX_LIVE_FRAME_BYTES) return;
       frame = frame.subarray(0, MAX_LIVE_AUDIO_BYTES - audioBytes);
       audioBytes += frame.length;
@@ -300,14 +274,13 @@ export function relayLiveDictation(client: LiveSocket, upstream: LiveSocket, { m
       if (!closed && audioBytes === MAX_LIVE_AUDIO_BYTES) { toClient({ type: "limit" }); stop(); }
       return;
     }
-    try { if (JSON.parse(String(data))?.type === "stop") stop(); } catch { /* ignore */ }
+    try { if (JSON.parse(String(data))?.type === "stop") stop(); } catch {  }
   });
   client.on("close", () => finish());
   client.on("error", () => finish());
   return { stop };
 }
 
-/** How long a PCM WAV plays, from its fmt and data chunks; null when it isn't one. */
 export function wavSeconds(wav: Buffer): number | null {
   if (wav.length < 12 || wav.toString("ascii", 0, 4) !== "RIFF" || wav.toString("ascii", 8, 12) !== "WAVE") return null;
   let byteRate = 0;
@@ -317,7 +290,6 @@ export function wavSeconds(wav: Buffer): number | null {
       if (wav.readUInt16LE(at + 8) !== 1) return null;
       byteRate = wav.readUInt32LE(at + 16);
     }
-    // The data chunk may claim more than was sent; what was sent is what the provider hears.
     if (id === "data") return byteRate ? Math.min(size, wav.length - at - 8) / byteRate : null;
     at += 8 + size + (size % 2);
   }
@@ -326,10 +298,6 @@ export function wavSeconds(wav: Buffer): number | null {
 
 const label = (provider: Provider) => provider === "openai" ? "OpenAI" : "Gemini";
 
-/**
- * Provider messages help ("invalid API key", "quota exceeded"), but OpenAI quotes a masked key in some.
- * They reach the browser and the log, so drop anything shaped like a key first.
- */
 export function providerMessage(message: unknown) {
   return typeof message === "string" ? message.replace(/\b(sk-|AIza)(?:[\w*.-]*[\w*])?/g, "[key]").slice(0, 300) : "";
 }

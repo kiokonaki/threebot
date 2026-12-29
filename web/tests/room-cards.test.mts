@@ -8,8 +8,6 @@ import { buildOnce, entryChunk } from "./support.mts";
 import type { Bot, RuntimeRequest, TurnItem } from "../src/lib/types.ts";
 import { fileURLToPath } from "node:url";
 
-// `roomCards` reads the same `buildEntries` the chat uses, which pulls in the app's module graph;
-// bundle it the way the other component tests do instead of asking Node to resolve Vite imports.
 const source = fileURLToPath(new URL("../src/lib/roomCards.ts", import.meta.url));
 const bundle = await buildOnce({
   configFile: false,
@@ -26,8 +24,6 @@ const entry = entryChunk(bundle);
 const directory = await mkdtemp(join(tmpdir(), "bot-room-cards-"));
 const filename = join(directory, "room-cards.mjs");
 await writeFile(filename, entry.code);
-// Typed loosely, like the other bundle-driven tests: roomCards.ts reaches the app's API client, which
-// this type check (erasableSyntaxOnly) doesn't cover.
 const { roomCards } = await import(pathToFileURL(filename).href) as { roomCards: (...args: any[]) => any[] };
 after(() => rm(directory, { recursive: true, force: true }));
 
@@ -37,7 +33,6 @@ const bot = (slug: string, name: string): Bot => ({
   projectId: `project-${slug}`, mainThreadId: `main-${slug}`, createdAt: "2026-01-01T00:00:00.000Z",
 });
 
-// A member as the room view gets it (MemberView in src/lib/rooms.ts).
 const member = (slug: string, threadId: string | null) => ({
   slug, name: slug[0].toUpperCase() + slug.slice(1), label: "", color: "blue", shape: "sphere",
   avatarImage: null, threadId, status: "ready" as const, model: null, runtimeMode: "inherit", lastTurnAt: null,

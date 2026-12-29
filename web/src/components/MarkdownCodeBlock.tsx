@@ -25,7 +25,6 @@ function codeDetails(node: ExtraProps["node"]) {
   return { language, source, hasCode: source === undefined || source.replace(/\n$/, "").length > 0 };
 }
 
-/** ReactMarkdown's pre renderer. Inline code stays with its ordinary renderer. */
 export function MarkdownCodeBlock({ children, node, ...props }: CodeBlockProps) {
   const { language, source, hasCode } = codeDetails(node);
   const pre = useRef<HTMLPreElement>(null);
@@ -40,11 +39,10 @@ export function MarkdownCodeBlock({ children, node, ...props }: CodeBlockProps) 
     if (source !== undefined && hasCode) {
       void highlightCode(source, language, controller.signal).then((tokens) => {
         if (current && tokens) setHighlighted({ source, language, tokens });
-      }).catch(() => { /* Highlighting must never prevent reading or copying. */ });
+      }).catch(() => {  });
     }
     return () => { current = false; controller.abort(); };
   }, [source, language, hasCode]);
-  // A replacement renders plain immediately, even before its effect runs.
   const tokens = highlighted && highlighted.source === source && highlighted.language === language ? highlighted.tokens : null;
   const codeChildren = Children.map(children, (child) => {
     if (!tokens || !isValidElement<ComponentPropsWithoutRef<"code">>(child) || child.type !== "code") return child;
@@ -60,8 +58,6 @@ export function MarkdownCodeBlock({ children, node, ...props }: CodeBlockProps) 
     reset.current = null;
   };
 
-  // Compare rendered text rather than React element identity. Streaming content
-  // changes invalidate the operation; an unrelated parent render does not.
   useLayoutEffect(() => {
     const text = pre.current?.textContent ?? "";
     if (content.current?.text === text && content.current.language === language) return;

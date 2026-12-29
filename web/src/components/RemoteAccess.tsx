@@ -26,7 +26,6 @@ export function Address({ url }: { url: string }) {
   </span>;
 }
 
-/** Settings → Remote access: the one-click Tailscale and Cloudflare setups. */
 export function RemoteAccessPane() {
   const [state, setState] = useState<AccessState | null>(null);
   const [error, setError] = useState("");
@@ -94,20 +93,15 @@ export function RemoteAccessPane() {
   </>;
 }
 
-/** Cheap: the gateway answers from the result of its own 15-minute check, without asking GitHub. */
 const UPDATE_POLL_MS = 2 * 60 * 1000;
 
-/**
- * The newer release Settings → Updates would offer, or null. `installable` says this copy can update
- * itself from Settings (an installed runtime run as a service), which the sidebar's update button needs.
- */
 export function useUpdateNotice() {
   const [notice, setNotice] = useState<{ version: string; installable: boolean; release: ReleaseInfo } | null>(null);
   useEffect(() => {
     let live = true;
     const load = () => api.system().then((s) => {
       if (live) setNotice(s.updateAvailable && s.latest ? { version: s.latest.version, installable: s.installed && s.service, release: s.latest } : null);
-    }).catch(() => { /* Offline or rate-limited: keep what we had and try again later. */ });
+    }).catch(() => {  });
     load();
     const timer = setInterval(load, UPDATE_POLL_MS);
     return () => { live = false; clearInterval(timer); };
@@ -115,7 +109,6 @@ export function useUpdateNotice() {
   return notice;
 }
 
-/** The one line the app shows after an automatic update, with a link to the release's notes. */
 export function updateNoticeText(notice: UpdateNotice): { text: string; link: string } {
   const v = `v${notice.version}`;
   if (notice.kind === "updated") return { text: `Updated to ${v}.`, link: "What's new" };
@@ -124,34 +117,27 @@ export function updateNoticeText(notice: UpdateNotice): { text: string; link: st
   return { text: `${v} is ready, but your Bots have been busy for a day. Update from Settings → Updates when they're free.`, link: "What's new" };
 }
 
-/** Settings → Updates, where the notes of the running version and of a newer one show. */
 export function openUpdates() {
   useApp.setState({ settingsPane: "updates" });
   openDialog("settings");
 }
 
-/** Shows what the last automatic update did, once: the gateway forgets it as soon as it's been shown. */
 export function useAutoUpdateNotice() {
   useEffect(() => {
     let live = true;
     const load = () => api.system().then((s) => {
       if (!live || !s.notice) return;
       const { text, link } = updateNoticeText(s.notice);
-      // "What's new" opens the notes in the app; a rollback or failure links to the release on GitHub.
       const inApp = s.notice.kind === "updated" || s.notice.kind === "waited";
       toast(text, { href: s.notice.url, label: link, ...(inApp ? { open: openUpdates } : {}) });
       void api.dismissUpdateNotice(s.notice.at).catch(() => {});
-    }).catch(() => { /* Offline or signed out: look again later. */ });
+    }).catch(() => {  });
     load();
     const timer = setInterval(load, UPDATE_POLL_MS);
     return () => { live = false; clearInterval(timer); };
   }, []);
 }
 
-/**
- * Start `threebot update` on the server and reload once the gateway answers with the new version.
- * Resolves with an error message when it didn't finish, or nothing when there was nothing to install.
- */
 async function runUpdate(onStarted: (version: string) => void): Promise<string | null> {
   const { started, version } = await api.startUpdate();
   if (!started) return null;
@@ -159,15 +145,11 @@ async function runUpdate(onStarted: (version: string) => void): Promise<string |
   const end = Date.now() + 4 * 60 * 1000;
   while (Date.now() < end) {
     await new Promise((r) => setTimeout(r, 2000));
-    try { if ((await api.health()).version === version) { location.reload(); return null; } } catch { /* restarting */ }
+    try { if ((await api.health()).version === version) { location.reload(); return null; } } catch {  }
   }
   return "The update didn't finish. Threebot keeps running the version it had; its log is in ~/.threebot/logs/update.log.";
 }
 
-/**
- * The update button's popover, like T3 Code's: what's new in the offered release and an Update button.
- * Anchored above the button on a wide screen; a sheet along the bottom on a phone.
- */
 export function UpdatePopover({ anchor, release, onClose }: { anchor: HTMLElement; release: ReleaseInfo; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<React.CSSProperties>({ visibility: "hidden" });
@@ -209,7 +191,6 @@ export function UpdatePopover({ anchor, release, onClose }: { anchor: HTMLElemen
   </div>, document.body);
 }
 
-/** Settings → Updates: the same flow as T3 Code's, through `threebot update` on the server. */
 export function UpdatesPane({ t3 }: { t3: React.ReactNode }) {
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [error, setError] = useState("");
@@ -227,7 +208,6 @@ export function UpdatesPane({ t3 }: { t3: React.ReactNode }) {
     setError("");
     try {
       let started = false;
-      // The gateway restarts on the new version; runUpdate reloads once it answers with it.
       const failed = await runUpdate((version) => { started = true; setUpdating(version); });
       if (!started) return void check(true);
       if (failed) { setUpdating(null); setError(failed); }

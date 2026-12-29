@@ -1,5 +1,4 @@
 @media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {
-  /* Keep the flex sizing chain bounded by the chat column, not its contents. */
   .chat-view,
   .chat-scroller,
   .chat-messages,
@@ -56,7 +55,6 @@
     max-inline-size: min(260px, 100%);
   }
 
-  /* Large content scrolls within its block while prose and inline code wrap. */
   .chat-view .md :where(pre, table) {
     min-inline-size: 0;
     max-inline-size: 100%;
@@ -76,7 +74,6 @@
     word-break: normal;
   }
 
-  /* The page card's desktop pop-out button otherwise sits beyond the column. */
   .chat-view [aria-label="Open full screen"] {
     top: 4px;
     right: 4px;

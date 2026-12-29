@@ -2,7 +2,6 @@ import { memo } from "react";
 import { decodePlan, useRuntimePlan, type WorkPlan } from "../lib/runtimeApi";
 import { RichMarkdown } from "./RichMarkdown";
 
-// Plans from T3 are conversation content, without a separate planning UI.
 export const PlanMessage = memo(function PlanMessage({ plan }: { plan: WorkPlan }) {
   const text = plan.kind === "proposed_plan"
     ? plan.markdown

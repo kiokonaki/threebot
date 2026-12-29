@@ -3,7 +3,6 @@ import { buildOnce, entryChunk } from "./support.mts";
 import { beforeEach, mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-// Bundle the real store with the app's compiler, including its TypeScript-only syntax.
 const storeUrl = fileURLToPath(new URL("../src/store.ts", import.meta.url));
 const t3Url = fileURLToPath(new URL("../src/lib/t3.ts", import.meta.url));
 const bundle = await buildOnce({
@@ -45,7 +44,6 @@ function assertSteeringCommand(dispatch, threadId, text, attachments = []) {
     attachments,
     createdBy: "user",
     creationSource: "web",
-    // T3 resolves this intent against the live run, overriding saved T3 defaults.
     deliveryIntent: "steer",
     dispatchMode: { type: "start_immediately" },
   });

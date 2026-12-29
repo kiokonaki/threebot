@@ -2,12 +2,10 @@ import AppKit
 import UserNotifications
 import WebKit
 
-/// An IPv6 host without URL brackets, so `[::1]` and `::1` compare equal.
 func unbracketed(_ host: String) -> String {
     host.hasPrefix("[") && host.hasSuffix("]") ? String(host.dropFirst().dropLast()) : host
 }
 
-/// The gateway address from THREEBOT_HOME/.env (default ~/.threebot), the file `threebot up` writes.
 func gatewayURL() -> URL {
     let environment = ProcessInfo.processInfo.environment
     let home = environment["THREEBOT_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
@@ -25,7 +23,6 @@ func gatewayURL() -> URL {
         settings[key] = value
     }
     let port = settings["PORT"].flatMap { Int($0) }.flatMap { (1...65535).contains($0) ? $0 : nil } ?? 3780
-    // A wildcard or loopback listener is reached on 127.0.0.1; a specific address is used as is.
     var host = unbracketed(settings["HOST"] ?? "")
     if ["", "0.0.0.0", "::", "localhost", "127.0.0.1"].contains(host) { host = "127.0.0.1" }
     var components = URLComponents()
@@ -36,9 +33,6 @@ func gatewayURL() -> URL {
     return components.url ?? URL(string: "http://127.0.0.1:3780/")!
 }
 
-/// WebKit in an app view refuses notification permission and has no Push API, so the page's
-/// notifications go to macOS through this script. Only Notification and the service worker's
-/// showNotification are replaced; nothing else reaches native code.
 private let notificationScript = """
 (() => {
   const bridge = window.webkit.messageHandlers.threebotNotifications;
@@ -105,7 +99,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate, NSWindowDelegate {
     private let gateway = gatewayURL()
     private var notificationPermission = "default"
-    // Page notification id -> macOS request identifier. A reused tag replaces the earlier entry.
     private var notificationRequests: [String: String] = [:]
     private var window: NSWindow!
     private var webView: WKWebView!
@@ -120,7 +113,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         createMenus()
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
-        // The Connect Apps popup must start from a user gesture.
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
@@ -146,7 +138,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.setFrameAutosaveName("ThreebotMainWindow")
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        // UserNotifications needs an app bundle; a bare `swift run` binary loads without it.
         guard Bundle.main.bundleIdentifier != nil else {
             webView.load(URLRequest(url: gateway))
             return
@@ -161,10 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func applicationDidBecomeActive(_ notification: Notification) {
         guard webView.url != nil else { return }
-        // The page checks for a new version when it becomes visible, but an app window that stays
-        // open behind other apps never does, so it would keep running an old build indefinitely.
         webView.evaluateJavaScript("navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {}); 0")
-        // The user may have changed Threebot's notifications in System Settings.
         guard Bundle.main.bundleIdentifier != nil else { return }
         Task { await refreshNotificationPermission() }
     }
@@ -193,7 +181,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let origin = message.frameInfo.securityOrigin
         guard message.frameInfo.isMainFrame, message.webView === webView,
               origin.protocol == gateway.scheme, unbracketed(origin.host) == unbracketed(gateway.host ?? ""),
-              // WebKit reports the scheme's default port as 0.
               (origin.port == 0 ? 80 : origin.port) == (gateway.port ?? 80),
               let body = message.body as? [String: Any], let action = body["action"] as? String else {
             replyHandler(nil, "Not allowed")
@@ -234,7 +221,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        // The page already skips notifications for the Bot on screen.
         [.banner, .list, .sound]
     }
 
@@ -358,11 +344,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if blankPopup || inlineDocument {
             decisionHandler(.allow)
         } else if isSameOrigin(url) || isLocalBlob(url) {
-            // Same-site popup destinations reuse the visible app window.
             if (popup || action.targetFrame == nil) && !action.shouldPerformDownload {
                 decisionHandler(.cancel)
                 if url.path.hasPrefix("/t3/") {
-                    // Files (PDFs, images) get their own closable window; the app page stays put.
                     openDocumentWindow(action.request)
                 } else {
                     userNavigation = true
@@ -395,7 +379,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func webViewDidClose(_ view: WKWebView) { disposePopup(view) }
 
-    // Voice input and voice chat need the microphone; only the Threebot page gets it, and never the camera.
     func webView(_ view: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
                  type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let port = origin.port == 0 ? (origin.protocol == "https" ? 443 : 80) : origin.port
@@ -485,7 +468,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    // Memory's Forget asks with confirm(); WebKit answers false when the app doesn't.
     func webView(_ view: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         guard view === webView, frame.isMainFrame else { completionHandler(false); return }
         let alert = NSAlert()
@@ -497,7 +479,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    // The existing sidebar uses prompt() when creating a section.
     func webView(_ view: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
         guard view === webView, frame.isMainFrame else { completionHandler(nil); return }
         let alert = NSAlert()
@@ -530,10 +511,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 self?.downloads.removeValue(forKey: ObjectIdentifier(download))
                 return
             }
-            // WebKit needs a new file. Keep an existing destination intact until
-            // the complete download can replace it after the user's Save choice.
-            // The file is staged in a private (0700) folder on the same volume, so
-            // nobody else can read it while it downloads or if saving fails.
             let staging = chosen.deletingLastPathComponent().appendingPathComponent(".threebot-download-\(UUID().uuidString)")
             do {
                 try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

@@ -4,10 +4,8 @@ import { getDisplayModelName } from "../lib/modelTraits";
 import type { Bot } from "../lib/types";
 import { avatarDrawingModel, discardAvatarDrawing, openDialog, readDrawingOption, startAvatarDrawing, useApp } from "../store";
 
-/** The Bot's background drawing as the avatar editor shows it, and what the editor can do with it. */
 export function useAvatarDrawing(bot: Bot) {
   const threads = useApp((s) => s.threads);
-  // The model the next drawing runs on, by name, for the draw form's "Drawn with" line.
   const model = useApp((s) => {
     const selection = avatarDrawingModel(bot, s);
     const provider = s.providers.find((p) => p.instanceId === selection?.instanceId);
@@ -18,7 +16,6 @@ export function useAvatarDrawing(bot: Bot) {
   const [starting, setStarting] = useState<string | null>(null);
   const [error, setError] = useState<{ description: string; message: string } | null>(null);
   const [read, setRead] = useState<Record<string, DrawingOption>>({});
-  // One key per finished run of each option; reading it again is free (store caches it).
   const finished = options.filter((thread) => !drawingPending(thread)).map((thread) => `${thread.id}:${thread.latestRunId}:${thread.latestRunCompletedAt ?? ""}`).join("|");
 
   useEffect(() => {

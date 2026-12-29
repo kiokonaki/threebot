@@ -19,9 +19,6 @@ import {
 import type { Bot, RunStatus, ThreadShell } from "../lib/types";
 import "./projects.css";
 
-// The Projects page: everything the user is working on, kept by them and their Bots together.
-// The overview shows to-dos, projects, machines with what runs on each, what's running in T3
-// right now and who changed what. Any item opens in a panel where every property is editable.
 
 const KIND_ICON: Record<Kind, typeof Box> = { project: FolderKanban, task: CircleDot, machine: Server, service: Box, repo: FolderGit2, note: FileText, link: Link2 };
 const ACTIVE_RUN: RunStatus[] = ["preparing", "queued", "starting", "running", "waiting"];
@@ -114,14 +111,12 @@ function AreaTabs({ areas, area, setArea }: { areas: string[]; area: string | nu
   );
 }
 
-// ---------- overview ----------
 
 function Overview({ items, itemsById, area, query, narrow }: { items: BoardItem[]; itemsById: Record<string, BoardItem>; area: string | null; query: string; narrow: boolean }) {
   const shown = items.filter((item) => !item.archived && inArea(item, area, itemsById) && matchesSearch(item, query));
   const searching = query.trim().length > 0;
   const tasks = sortTasks(shown.filter(isOpenTask));
   const projects = sortItems(shown.filter((item) => item.kind === "project"));
-  // Machines are shared by every area; a search still narrows them.
   const machines = sortItems(items.filter((item) => item.kind === "machine" && !item.archived && (!searching || matchesSearch(item, query) || items.some((child) => child.machineId === item.id && !child.archived && matchesSearch(child, query)))));
   const loose = sortItems(shown.filter((item) => ["service", "repo"].includes(item.kind) && !item.machineId));
   const notes = sortItems(shown.filter((item) => ["note", "link"].includes(item.kind) && !item.parentId));
@@ -277,7 +272,6 @@ function ItemRow({ item, itemsById, hideParent = false }: { item: BoardItem; ite
   );
 }
 
-/** Ports, branches and paths, the facts that tell services and repos apart at a glance. */
 function ItemFacts({ item }: { item: BoardItem }) {
   const facts = [item.fields.port ? `:${item.fields.port}` : null, item.fields.branch ?? null].filter(Boolean);
   return facts.length ? <span className="min-w-0 truncate font-mono text-[11.5px] text-muted">{facts.join("  ")}</span> : null;
@@ -319,7 +313,6 @@ function MachineCard({ item, items }: { item: BoardItem; items: BoardItem[] }) {
   );
 }
 
-// ---------- live T3 state ----------
 
 type RunState = "running" | "waiting";
 function threadState(thread: ThreadShell | undefined): RunState | null {
@@ -330,7 +323,6 @@ function threadState(thread: ThreadShell | undefined): RunState | null {
   return ACTIVE_RUN.includes(status) ? "running" : null;
 }
 
-/** Whether a thread linked to this item (or to any of its children) is running right now. */
 function useLinkedActivity(item: BoardItem, items?: BoardItem[]): RunState | null {
   const threads = useApp((s) => s.threads);
   const ids = [item, ...(items ?? []).filter((child) => child.parentId === item.id)].flatMap((it) => it.links.filter((link) => link.type === "thread" && !link.environmentId).map((link) => (link as { threadId: string }).threadId));
@@ -409,7 +401,6 @@ function ArchivedList({ items, itemsById }: { items: BoardItem[]; itemsById: Rec
   );
 }
 
-// ---------- adding ----------
 
 function QuickAdd({ kind, area, parentId, machineId, placeholder }: { kind: Kind; area: string | null; parentId?: string; machineId?: string; placeholder: string }) {
   const [title, setTitle] = useState("");
@@ -492,13 +483,11 @@ function EmptyBoard({ onAdd }: { onAdd: (kind: Kind) => void }) {
   );
 }
 
-/** Put a message in a Bot's composer and open its chat, so the user can send or edit it. */
 function askBot(bot: Bot, text: string) {
   chatDraft(bot, bot.mainThreadId).setText(text);
   select(bot.slug);
 }
 
-// ---------- one item ----------
 
 function MissingItem({ narrow }: { narrow: boolean }) {
   return (
@@ -602,7 +591,6 @@ function ItemPanel({ item, itemsById, narrow }: { item: BoardItem; itemsById: Re
   );
 }
 
-/** Text that saves when you leave it. A Bot's newer value replaces it unless you're typing. */
 function useDraft(value: string, commit: (next: string) => void) {
   const [draft, setDraft] = useState(value);
   const [editing, setEditing] = useState(false);
@@ -739,7 +727,6 @@ function BoardMarkdownLink({ href, children }: { href?: string; children?: React
   return <a className="md-link" href={href} target="_blank" rel="noreferrer">{children}</a>;
 }
 
-// ---------- links ----------
 
 function Links({ item, itemsById }: { item: BoardItem; itemsById: Record<string, BoardItem> }) {
   const [adding, setAdding] = useState(false);
@@ -819,7 +806,6 @@ function LinkRow({ link, itemsById, onRemove }: { link: BoardLink; itemsById: Re
     detail = link.label ? host : "";
     href = link.url;
   } else {
-    // A project that became a Bot opens as that Bot.
     const bot = link.environmentId ? undefined : Object.values(bots).find((b) => b.projectId === link.projectId);
     label ||= bot?.name ?? projects[link.projectId]?.title ?? "T3 project";
     detail = link.environmentId ? "T3 project on another machine" : bot ? "Bot" : "T3 project";
@@ -837,9 +823,7 @@ function LinkRow({ link, itemsById, onRemove }: { link: BoardLink; itemsById: Re
   );
 }
 
-// ---------- item links in chat ----------
 
-/** A Projects item link in a chat message: the item's title, opening it in the app. */
 export function BoardItemChip({ id, children }: { id: string; children?: ReactNode }) {
   useEffect(() => ensureBoard(), []);
   const item = useBoard((s) => s.items[id]);

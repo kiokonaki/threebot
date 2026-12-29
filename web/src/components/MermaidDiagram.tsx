@@ -10,7 +10,6 @@ type DiagramState = { source: string; theme: Theme } & ({ kind: "loading" } | { 
 type CopyState = "idle" | "copying" | "copied" | "error";
 let queue: Promise<unknown> = Promise.resolve();
 
-// Mermaid has process-wide mutable configuration; serialize initialization and render.
 export function renderMermaid(source: string, theme: Theme, id: string, signal?: AbortSignal): Promise<string> {
   const result = queue.then(async () => {
     signal?.throwIfAborted();
@@ -36,7 +35,6 @@ export function renderMermaid(source: string, theme: Theme, id: string, signal?:
       signal?.throwIfAborted();
       const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
       if (parsed.querySelector("parsererror") || parsed.documentElement.localName !== "svg") throw new Error("Invalid diagram output.");
-      // Keep generated SVG styles and fragment markers, but remove external CSS loads.
       const unsafeCss = (css: string) => /\\|@(?:import|font-face|namespace|document|charset)\b|expression\s*\(|(?:behavior|-moz-binding)\s*:/i.test(css)
         || /url\s*\(/i.test(css.replace(/url\(\s*["']?#[\w:.-]+["']?\s*\)/gi, ""));
       for (const element of parsed.querySelectorAll("*")) {

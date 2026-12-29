@@ -13,7 +13,6 @@ const STATUS: Record<VoiceState["phase"], string> = {
   listening: "Listening", sending: "Sending", thinking: "Thinking", speaking: "Speaking. Tap to skip", muted: "Muted", ended: "Call ended", error: "Voice chat stopped",
 };
 const SPEEDS = [0.8, 1, 1.25, 1.5];
-/** The saved voice settings, kept current when they change in another view or tab. */
 export function useVoiceSettings(): VoiceSettings {
   const [settings, setSettings] = useState<VoiceSettings>(readVoiceSettings);
   useEffect(() => {
@@ -27,7 +26,6 @@ export function useVoiceSettings(): VoiceSettings {
   }, []);
   return settings;
 }
-/** "" follows the browser's language. */
 export const voiceLanguageOptions = () => [["", `Browser default (${defaultVoiceLang()})`] as const, ...VOICE_LANGUAGES.map((l) => [l.code, l.label] as const)];
 export const VOICE_LANGUAGES = [
   { code: "es-419", label: "Español (Latinoamérica)" },
@@ -66,7 +64,6 @@ export function VoiceDock({ bot, threadId, observation, onEnd }: { bot: Bot; thr
     };
   }, [bot.slug, threadId]);
   useEffect(() => { session.current?.observe(observation); }, [observation]);
-  // Follows a language chosen here, in Settings, or in another tab.
   const lang = voiceLang(settings);
   useEffect(() => { session.current?.setLang(lang); }, [lang]);
   useEffect(() => {

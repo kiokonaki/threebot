@@ -9,7 +9,6 @@ const hash = (source: string | Uint8Array) => createHash("sha256").update(source
 const WORKER = fileURLToPath(new URL("../src/sw.ts", import.meta.url));
 const MARKER = "BOT_BUILD_PRECACHE";
 
-/** Embed exact build bytes in the worker: the core shell it installs, and the lazy chunks it may cache on demand. */
 export function pwaPrecache(): Plugin {
   let config: ResolvedConfig;
   return {
@@ -37,7 +36,6 @@ export function pwaPrecache(): Plugin {
       if (!pageMarker || !Buffer.from(files.get("index.html") ?? "").includes(pageMarker)) this.error("PWA build requires index.html with a head.");
       const shellMarker = pageMarker;
       for (const name of PUBLIC_ASSETS) files.set(name, await readFile(path.join(config.publicDir, name)));
-      // The manifest is our own checked-in static file; only URL bases change.
       const manifest: unknown = JSON.parse(await readFile(path.join(config.publicDir, "manifest.webmanifest"), "utf8"));
       if (!manifest || typeof manifest !== "object" || !("icons" in manifest) || !Array.isArray(manifest.icons)) {
         this.error("PWA manifest requires its icon list.");
@@ -53,9 +51,6 @@ export function pwaPrecache(): Plugin {
       const manifestSource = JSON.stringify(manifest, null, 2) + "\n";
       files.set("manifest.webmanifest", manifestSource);
       this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: manifestSource });
-      // The core shell installs before activation: the page, what it loads, everything those import
-      // statically, and the woff2 fonts their CSS names (math in a saved conversation paints offline).
-      // Dynamic imports (diagrams, PDF, highlighting) stay optional: the worker caches them on first use.
       const initialAssets = Array.from(
         Buffer.from(files.get("index.html") ?? "").toString().matchAll(/(?:src|href)="([^"]*\/assets\/[^"?]+)"/g),
         (match) => match[1],
@@ -84,10 +79,8 @@ export function pwaPrecache(): Plugin {
         url: base + name.split("/").map(encodeURIComponent).join("/"),
         sha256: hash(source),
         ...(coreFiles.has(name) ? {} : { optional: true }),
-        // Edge proxies can inject HTML. Identify the page itself as well as its entry scripts.
         ...(name === "index.html" ? { markers: [shellMarker, ...initialAssets] } : {}),
       })).sort((a, b) => a.url.localeCompare(b.url));
-      // The worker is a classic script with no imports, so stripping its types is the whole build.
       const { code: template } = await transformWithOxc(await readFile(WORKER, "utf8"), WORKER, { lang: "ts" });
       if (template.split(MARKER).length !== 2) this.error("PWA worker is missing its build manifest marker.");
       const revision = hash(template + JSON.stringify(entries)).slice(0, 24);

@@ -1,4 +1,3 @@
-/** Add theme defaults without changing a Page's content or sandbox permissions. */
 export function themedWorkspacePage(html: string, dark: boolean) {
   const foreground = dark ? "#f5f5f5" : "#1c1c1c";
   const background = dark ? "#141414" : "#ffffff";

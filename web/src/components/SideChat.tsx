@@ -6,7 +6,6 @@ import { bringBackRun, sideChatSignal, sideChatsOf, threadBusy } from "../lib/si
 import type { Bot } from "../lib/types";
 import "./SideChat.css";
 
-/** The conversation itself is the Chat passed as children, embedded over its parent. */
 export function SideChatSheet({ bot, parentThreadId, threadId, children }: { bot: Bot; parentThreadId: string; threadId: string; children: ReactNode }) {
   const shell = useApp((s) => s.threads[threadId]);
   const parent = useApp((s) => s.threads[parentThreadId]);
@@ -22,7 +21,6 @@ export function SideChatSheet({ bot, parentThreadId, threadId, children }: { bot
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, []);
-  // Deleted here or on another device: nothing is left to show.
   useEffect(() => {
     if (shell) seen.current = true;
     else if (seen.current) closeSideChat();
@@ -50,7 +48,6 @@ export function SideChatSheet({ bot, parentThreadId, threadId, children }: { bot
   </aside>;
 }
 
-/** A closed side chat that has something to say. The full list lives in details. */
 export function SideChatPill({ parentThreadId }: { parentThreadId: string }) {
   const threads = useApp((s) => s.threads);
   const open = useApp((s) => s.sideChat);

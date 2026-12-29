@@ -14,14 +14,11 @@ const roster = [
 ];
 const bots = new Map(roster.map((bot) => [bot.slug, { ...bot, projectId: `project-${bot.slug}`, mainThreadId: `main-${bot.slug}` }]));
 
-/** A scripted T3: dispatch records the command, and each thread's run is completed by the test. */
 function fakeRuntime() {
   const dispatched: any[] = [];
   const launches: any[] = [];
   const runs = new Map<string, { messageId: string; runId: string; status: string; text: string }>();
-  /** Runs that arrive after the dispatched one: the wake-ups a delegated child's completion starts. */
   const extraRuns = new Map<string, { id: string; status: string; userMessageId: string; ordinal: number; completedAt: string }[]>();
-  /** Every completed reply per thread, oldest first: the room reads them as history. */
   const items = new Map<string, any[]>();
   let counter = 0;
   let wakes = 0;
@@ -34,7 +31,6 @@ function fakeRuntime() {
       if (command.type === "message.dispatch") {
         counter += 1;
         runs.set(command.threadId, { messageId: command.messageId, runId: `run-${counter}`, status: "running", text: "" });
-        // T3 claims a copy of every pending upload for the thread it dispatches to.
         const claimed = (command.attachments ?? []).map((attachment: any) => ({ ...attachment, id: `${command.threadId}-${attachment.id}` }));
         items.set(command.threadId, [...(items.get(command.threadId) ?? []), {
           id: `message-${command.messageId}`,
@@ -72,7 +68,6 @@ function fakeRuntime() {
         completedAt,
       }]);
     },
-    /** Records a delegated child the run still waits on; T3 writes it as a `subagent` row. */
     delegate(threadId: string, childThreadId: string, title = "Delegated task") {
       const run = runs.get(threadId);
       if (!run) return;
@@ -88,7 +83,6 @@ function fakeRuntime() {
         completedAt: null,
       }]);
     },
-    /** The child finishes and wakes its parent: a notification row plus the run behind it. */
     wake(threadId: string, text: string, childThreadId: string, completedAt = "2026-01-01T00:00:30.000Z", status = "completed") {
       wakes += 1;
       const wakeRunId = `wake-${wakes}`;
@@ -117,10 +111,8 @@ async function roomWith(settings: Record<string, unknown> = {}): Promise<{ room:
   const file = path.join(dir, "rooms.json");
   const rooms = createRooms({ file });
   const room = await rooms.create({ name: "Design", members: validateMembers(["alpha", "beta"], roster), settings });
-  // The threads already exist, so a turn does not have to launch them.
   await rooms.setMember(room.id, "alpha", { threadId: "thread-alpha", status: "ready" });
   await rooms.setMember(room.id, "beta", { threadId: "thread-beta", status: "ready" });
-  // The engine can still be writing rooms.json.tmp when a stop test finishes: retry the removal.
   return { room: (await rooms.get(room.id))!, file, done: () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 25 }) };
 }
 
@@ -190,7 +182,6 @@ test("a message sent during a turn waits and then runs", async () => {
   const second = await engine.send(room.id, { text: "segundo" });
   assert.equal(second.queued, true);
   assert.equal(runtime.dispatched.length, 1, "nothing dispatched while the turn runs");
-  // Alpha's first reply lands after "segundo" was sent: the queued message must still reach it.
   runtime.complete("thread-alpha", "ok", new Date(Date.now() + 60_000).toISOString());
   await waitFor(() => runtime.dispatched.length === 2, "the queued dispatch");
   assert.match(runtime.dispatched[1].text, /The user's message:\nsegundo/);
@@ -305,14 +296,12 @@ test("a member that delegated is answered when its children finish, not when its
   const engine = createRoomEngine({ rooms, rpc: runtime, bots: async () => bots, defaults: async () => ({}), pollMs: 1 });
   await engine.send(room.id, { text: "@Alpha audita el mapa" });
   await waitFor(() => runtime.dispatched.length === 1, "the dispatch");
-  // The run ends while its child is still out: a progress note, not the answer.
   runtime.delegate("thread-alpha", "child-a", "Assessment A");
   runtime.delegate("thread-alpha", "child-b", "Assessment B");
   runtime.complete("thread-alpha", "En marcha, les aviso");
   await new Promise((resolve) => setTimeout(resolve, 40));
   const midway = (await rooms.get(room.id))!;
   assert.equal(midway.turns[0].status, "running", "the room keeps the turn open while the child runs");
-  // The child finishes and T3 wakes the thread with the real answer.
   runtime.wake("thread-alpha", "Primer resultado", "child-b");
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal((await rooms.get(room.id))!.turns[0].status, "running");
@@ -382,7 +371,6 @@ test("a report that arrives after the turn closed is what the next turn reads", 
   await waitFor(async () => (await rooms.get(room.id))!.turns[0].status !== "running", "the turn to close");
   const closed = (await rooms.get(room.id))!;
   assert.equal(closed.turns[0].runs[0].status, "timeout", "the deadline still closes the turn");
-  // The child finishes after the deadline and wakes the thread with the real report.
   runtime.wake("thread-alpha", "Informe tardio", "child-a");
   await engine.send(room.id, { text: "@Beta y ahora?" });
   await waitFor(() => runtime.dispatched.length === 2, "the second dispatch");
@@ -587,10 +575,8 @@ test("a room reply is held back on the device that has the room open and reaches
   const laptop = { endpoint: "https://push.example/laptop", keys: phone.keys };
   await pushStore.subscribe(phone);
   await pushStore.subscribe(laptop);
-  // The gateway's notify, as wired in gateway.mts.
   const engine = createRoomEngine({ rooms, rpc: runtime, bots: async () => bots, defaults: async () => ({}), pollMs: 1, notify: async (payload) => { await pushStore.send({ ...payload, tag: payload.url }); } });
 
-  // The laptop has the room open; the phone is looking at a Bot.
   await pushStore.presence(laptop.endpoint, null, room.id);
   await pushStore.presence(phone.endpoint, "alpha", null);
   await engine.send(room.id, { text: "algo" });
@@ -600,7 +586,6 @@ test("a room reply is held back on the device that has the room open and reaches
   assert.deepEqual(delivered.map((item) => item.endpoint), [phone.endpoint]);
   assert.equal(delivered[0]!.payload.url, `/?room=${room.id}`, "the click-through still opens the room");
 
-  // The laptop looks away: the next reply reaches it too.
   await pushStore.presence(laptop.endpoint, null, null);
   await engine.send(room.id, { text: "otra" });
   await waitFor(() => runtime.dispatched.length === 2, "the second dispatch");
@@ -707,8 +692,6 @@ test("each roundtable member gets its own timeout", async () => {
   clock += 50_000;
   runtime.complete("thread-alpha", "first");
   await waitFor(() => runtime.dispatched.length === 2, "the second dispatch");
-  // The second member started 50 s in. A shared deadline would time it out at 60 s; its own
-  // timeout keeps it alive until 110 s.
   clock += 30_000;
   runtime.complete("thread-beta", "second");
   await waitFor(async () => (await rooms.get(room.id))!.turns[0].status === "done", "the turn to finish");

@@ -1,7 +1,3 @@
-// A thread on another machine that Threebot reaches only through T3's link (route "linked"): T3
-// forwards tool calls there, not a live connection, so this reads the conversation's messages over
-// the gateway every few seconds and sends with t3_thread_send. Machines with a direct route (paired
-// in Settings → Machines, or T3_ENVIRONMENTS_FILE) open in the normal live chat instead.
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Send } from "lucide-react";
 import clsx from "clsx";
@@ -43,7 +39,6 @@ export function RemoteThread({ bot, threadId, onBack }: { bot: Bot; threadId: st
           for (const item of read.items) byId.set(item.itemId, item);
           return [...byId.values()].sort((a, b) => a.position - b.position);
         });
-        // Keep the last finished message as the next starting point, so a reply still streaming is read again.
         const settled = read.items.filter((item) => item.status === "completed" || item.type === "user_message").at(-1);
         if (settled) position.current = Math.max(position.current ?? 0, settled.position);
         setError(null);

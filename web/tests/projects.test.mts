@@ -16,7 +16,6 @@ for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 
 }
 globalThis.getComputedStyle = window.getComputedStyle.bind(window); globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-// A stand-in EventSource the tests drive by hand.
 class FakeEventSource {
   url: string; listeners: Record<string, ((event: { data: string }) => void)[]> = {}; closed = false;
   constructor(url: string) { this.url = url; sources.push(this); }

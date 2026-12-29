@@ -1,4 +1,3 @@
-// The small machine name shown next to a thread that runs on another machine, with its status dot.
 import clsx from "clsx";
 import { Laptop, Server } from "lucide-react";
 import { useApp } from "../store";

@@ -1,15 +1,4 @@
 #!/bin/sh
-# Install Threebot:  curl -fsSL https://raw.githubusercontent.com/RokaSwK/threebot/main/install.sh | sh
-#
-# Downloads a release from GitHub, checks it against the release's SHA256SUMS, and installs it in
-# $THREEBOT_HOME/runtime/versions/<version>, with `current` pointing at it, like T3 Code's installer.
-# Then run `threebot up` to set it up and start it in the background.
-#
-# Settings (environment variables):
-#   THREEBOT_VERSION           exact version to install (default: newest release)
-#   THREEBOT_HOME              data and installs (default: ~/.threebot)
-#   THREEBOT_INSTALL_BIN_DIR   where the `threebot` command goes (default: ~/.local/bin)
-#   THREEBOT_RELEASE_BASE_URL  download mirror; files are read from <base>/v<version>/
 set -eu
 
 REPO="RokaSwK/threebot"
@@ -20,7 +9,7 @@ BASE_URL="${THREEBOT_RELEASE_BASE_URL:-https://github.com/$REPO/releases/downloa
 say() { printf '%s\n' "$*"; }
 die() { printf 'threebot install: %s\n' "$*" >&2; exit 1; }
 
-fetch() { # fetch <url> <file>
+fetch() {
   if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3 -o "$2" "$1"
   elif command -v wget >/dev/null 2>&1; then wget -q -O "$2" "$1"
   else die "needs curl or wget"; fi
@@ -31,7 +20,6 @@ sha256() {
   else die "needs sha256sum or shasum"; fi
 }
 
-# Threebot runs on Node next to T3 Code.
 command -v node >/dev/null 2>&1 || die "Node.js 22.18 or newer is required: https://nodejs.org"
 command -v npm >/dev/null 2>&1 || die "npm is required (it comes with Node.js)"
 node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=18)?0:1)' \
@@ -70,7 +58,6 @@ if [ ! -f "$TARGET/.install-complete" ]; then
   mv "$STAGING" "$TARGET"
 fi
 
-# `current` is the version the service runs; the one it replaces stays as `previous`.
 RUNTIME="$HOME_DIR/runtime"
 if [ -L "$RUNTIME/current" ] && [ "$(readlink "$RUNTIME/current")" != "$TARGET" ]; then
   ln -sfn "$(readlink "$RUNTIME/current")" "$RUNTIME/previous"
@@ -81,7 +68,6 @@ mkdir -p "$BIN_DIR"
 NODE="$(command -v node)"
 cat > "$BIN_DIR/threebot" <<EOF
 #!/bin/sh
-# Written by the Threebot installer: runs the installed version.
 THREEBOT_HOME="\${THREEBOT_HOME:-$HOME_DIR}" exec "$NODE" "$RUNTIME/current/server/cli.mjs" "\$@"
 EOF
 chmod 755 "$BIN_DIR/threebot"

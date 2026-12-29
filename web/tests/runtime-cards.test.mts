@@ -11,8 +11,6 @@ import type { Question } from "../src/lib/runtimeRequests.ts";
 import type { RuntimeRequest, TurnItem } from "../src/lib/types.ts";
 import { fileURLToPath } from "node:url";
 
-// Real React DOM and store; only the RPC transport boundary is mocked.
-// Generic server snapshots below are fixtures, never live request responses.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel { constructor() { super(); channels.push(this); } };
 const window = domWindow(new Window({ url: "http://runtime-cards.test" }));
@@ -53,8 +51,6 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => {
     root.unmount();
-    // Test requests are independent. End their authoritative lifetime rather
-    // than assuming an unmounted request no longer owns its unfinished work.
     for (const { value, threadId } of questionViews.values()) useApp.setState({ threadData: {
       [threadId]: { loaded: true, runs: {}, items: { [value.item.id]: { ...value.item, status: "cancelled" } }, requests: {} },
     } });
@@ -62,7 +58,6 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 const question: Question = { id: "choice", header: "Example", question: "Which example?", options: [{ label: "First", description: "First example", value: "first-id" }, { label: "Second", description: "Second example", value: "second-id" }] };
-// The app's item shape, without `parentItemId`, which these cards never read.
 type ItemFixture = { [K in keyof TurnItem as K extends "parentItemId" ? never : K]: TurnItem[K] };
 const item = (type: string, extra: Partial<ItemFixture> = {}): ItemFixture => ({ id: "card-1", threadId: "thread-1", runId: "run-1", ordinal: 1, status: "waiting", title: null, type, startedAt: null, completedAt: null, updatedAt: "2026-01-01T00:00:00Z", requestId: "request-1", ...extra });
 type RequestFixture = RuntimeRequest & { decision?: string; answers?: Record<string, unknown>; responseCapability?: { type: string; providerSessionId?: string } };
@@ -299,8 +294,6 @@ test("canonical runtime request id is submitted when transcript matched a legacy
   assertCommand({ type: "runtime-request.respond", requestId: "canonical:request-1", decision: "decline" });
 });
 
-// These tests execute only after failure handling exists, so the before-fix run
-// cannot dump an unhandled transport error containing sensitive input.
 test("question transport failure retains custom draft and supports retry", async () => {
   await render("question"); assert.equal(document.querySelector('[role="alert"]'), null);
   assert.ok(!document.querySelector('[aria-label="Dismiss"]'), "live request cannot dismiss");
@@ -462,7 +455,6 @@ test("secret card opens the agent's sign-in page: its url, else the one link in 
   await show({ url: "https://auth.example.test/device?state=a1", reason: "See https://docs.example.test" });
   assert.deepEqual(links(), [["Open auth.example.test", "https://auth.example.test/device?state=a1", "_blank"]]);
   assert.match(document.body.textContent, /https:\/\/auth\.example\.test\/device\?state=a1/, "the url is shown, since the reason doesn't hold it");
-  // Older T3 Code has no url; agents put the link in the reason.
   await show({ reason: "Open https://login.example.test/code. Then paste the code." });
   assert.deepEqual(links(), [["Open login.example.test", "https://login.example.test/code", "_blank"]]);
   for (const extra of [{ reason: "Paste the code the CLI printed." }, { reason: "Either https://a.example.test or https://b.example.test" }, { url: "javascript:alert(1)" }, { url: "file:///etc/hosts", reason: "https://a.example.test" }]) {
@@ -479,7 +471,6 @@ test("stale pending secret is not actionable after item cancellation", async () 
 
 test("secret hides its value, locks decline while saving and retains draft on sanitized failure", async () => {
   const pending = deferred(); await render("secret"); const field = document.querySelector("input"); assert.equal(field.type, "password");
-  // Generated only in memory; no submitted secret is stored in test fixtures.
   const sensitive = globalThis.crypto.randomUUID(); await input(field, sensitive);
   const decline = button("Decline"); await act(async () => { document.querySelector("form").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })); decline.click(); });
   assert.equal(calls.length, 1); assert.ok(decline.disabled, "conflicting decline disabled before testing rejection");
@@ -647,7 +638,6 @@ for (const status of ["resolved", "expired", "cancelled"] as const) test(`an off
   const terminal = structuredClone(value); terminal.request.status = status;
   await render("question", terminal);
   assert.doesNotMatch(document.body.textContent, /Old question work/);
-  // Even a later stale pending projection cannot restore discarded local work.
   await act(async () => root.render(null));
   await render("question", structuredClone(value));
   assert.equal(document.querySelector("input"), null);
@@ -747,7 +737,6 @@ test('a remote child on a machine Threebot reaches opens inside the app with its
   assert.equal(host.querySelector('[data-machine-badge="machine"]').getAttribute('title'), 'Air M5 · Asleep');
   await click(link);
   assert.equal(useApp.getState().selectedThreadId, 'environment:machine:remote-child');
-  // Only the gateway reads a linked-only thread: no live T3 connection to that machine is opened.
   assert.equal(calls.filter((call) => call.tag === 'orchestration.dispatchCommand' || call.tag === 'orchestration.getThreadFamily').length, 0);
   useApp.setState({ machines: null });
 });

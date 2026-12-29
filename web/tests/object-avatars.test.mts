@@ -79,7 +79,6 @@ test("a drawing is the newest set of hidden side chats in the Bot's project, whi
   assert.deepEqual(drawingOf(threads, bot).map((t) => t.id), ["o1", "o2", "o3"], "options in order, the older drawing and other Bots' left out");
   assert.deepEqual(drawingsOf(threads, bot).map((t) => t.id).sort(), ["o1", "o2", "o3", "older"], "discarding clears the older drawing too");
   assert.deepEqual(drawingOf(threads, { mainThreadId: "other", projectId: "r" }), []);
-  // A drawing started before this change is a side chat of the main thread, and still counts.
   assert.deepEqual(drawingOf({ legacy: side({ id: "legacy", title: drawingTitle("an owl") }) }, { mainThreadId: "main", projectId: null }).map((t) => t.id), ["legacy"]);
   const long = `a fox with ${"a very long striped scarf, ".repeat(6)}and boots`;
   assert.equal(drawingDescription(side({ title: drawingTitle(` ${long}\n`) })), long, "Try again asks for the whole description");

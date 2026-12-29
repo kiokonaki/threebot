@@ -24,7 +24,6 @@ export function boundedCode(source: string) {
 export type CodeToken = { text: string; light?: string; dark?: string };
 export type HighlightRequest = { id: number; source: string; language: NonNullable<ReturnType<typeof codeLanguage>> };
 
-/** The worker boundary must never introduce text that wasn't in the source. */
 export function readTokens(value: unknown, source: string): CodeToken[] | null {
   if (!Array.isArray(value) || value.length > 5_000) return null;
   const tokens: CodeToken[] = [];

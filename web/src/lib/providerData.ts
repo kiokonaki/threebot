@@ -7,7 +7,6 @@ export function providerRecords(value: unknown): Record<string, unknown>[] {
   return value.providers.filter(isRecord);
 }
 
-/** Both initial reads and pushed provider snapshots are decoded by the consumer. */
 export function watchProviderData(onData: (value: unknown) => void, onError: (error: unknown) => void, threadId: string | null = null) {
   let client;
   try { client = workspaceClient(threadId); } catch (error) { onError(error); return () => {}; }

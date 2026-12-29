@@ -1,5 +1,3 @@
-// The Projects board in the browser: one snapshot, then a live stream of every change made by
-// the user (on any device) or by a Bot. Saves are sent to the gateway and confirmed by the stream.
 import { create } from "zustand";
 
 export const KINDS = ["project", "task", "machine", "service", "repo", "note", "link"] as const;
@@ -51,7 +49,6 @@ export type BoardItem = {
   updatedBy: Actor;
 };
 export type Activity = { seq: number; at: string; actor: Actor; itemId: string; kind: Kind; title: string; action: "created" | "updated" | "completed" | "archived" | "restored" | "deleted"; changed: string[] };
-/** What a save sends: any subset of an item. null clears a property. */
 export type ItemInput = Partial<Omit<BoardItem, "fields" | "parentId" | "machineId" | "order" | "area" | "body" | "status">> & {
   ref?: string;
   area?: string | null;
@@ -75,7 +72,6 @@ type BoardState = {
   items: Record<string, BoardItem>;
   activity: Activity[];
   live: boolean;
-  /** Items another person or Bot just changed, so the page can point at them. */
   flashes: Record<string, Flash>;
 };
 
@@ -106,7 +102,6 @@ function flash(ids: string[], who: string) {
   setTimeout(() => set((s) => ({ flashes: Object.fromEntries(Object.entries(s.flashes).filter(([, f]) => Date.now() - f.at < FLASH_MS)) })), FLASH_MS + 50);
 }
 
-/** Apply one change from the stream. A gap in versions means something was missed: reload. */
 export function applyChange(event: ChangeEvent) {
   const s = get();
   if (event.version <= s.version) return;
@@ -125,9 +120,7 @@ async function reload() {
   loading = (async () => {
     if (get().status !== "ready") set({ status: "loading", error: null });
     try {
-      // Changes can arrive while the request is out; a snapshot older than them would erase them.
       let snap = await boardApi.snapshot();
-      // A server whose version went back (a restart, a restored file) still wins after a few tries.
       for (let tries = 1; snap.version < get().version && tries < 3; tries++) snap = await boardApi.snapshot();
       set({ status: "ready", error: null, version: snap.version, items: Object.fromEntries(snap.items.map((item) => [item.id, item])), activity: snap.activity });
     } catch (error) {
@@ -139,14 +132,12 @@ async function reload() {
 
 let source: EventSource | null = null;
 let users = 0;
-/** Follow the board while a page that shows it is open. Returns a function to stop following. */
 export function followBoard() {
   users += 1;
   if (!source && typeof EventSource !== "undefined") {
     source = new EventSource("/api/projects/events");
     source.addEventListener("open", () => set({ live: true }));
     source.addEventListener("error", () => set({ live: false }));
-    // The stream says which version it follows; anything else means changes were missed while away.
     source.addEventListener("hello", (event) => {
       set({ live: true });
       try { if (JSON.parse((event as MessageEvent).data).version !== get().version) void reload(); } catch { void reload(); }
@@ -162,15 +153,12 @@ export function followBoard() {
   };
 }
 
-/** Load the board once, for places that only show a title (an item link in chat). */
 export function ensureBoard() {
   if (get().status === "idle") void reload();
 }
 
-/** Save changes. The returned items land at once; the stream confirms the same version. */
 export async function saveItems(inputs: ItemInput[]) {
   const result = await boardApi.save(inputs);
-  // The stream may already have brought this version or a newer one; then the reply is stale.
   set((s) => result.version <= s.version ? {} : { items: { ...s.items, ...Object.fromEntries(result.items.map((item) => [item.id, item])) } });
   return result.items;
 }
@@ -184,7 +172,6 @@ export async function deleteItems(ids: string[]) {
   });
 }
 
-// ---------- reading the board ----------
 
 const byOrder = (a: BoardItem, b: BoardItem) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.createdAt.localeCompare(b.createdAt);
 const priorityRank = (item: BoardItem) => PRIORITIES.indexOf(item.fields.priority ?? "normal");
@@ -204,7 +191,6 @@ export function sortItems(items: BoardItem[]) {
 
 export function inArea(item: BoardItem, area: string | null, items: Record<string, BoardItem>) {
   if (!area) return true;
-  // An item without its own area takes its project's.
   for (let at: BoardItem | undefined = item, steps = 0; at && steps < 20; at = at.parentId ? items[at.parentId] : undefined, steps++) {
     if (at.area) return at.area === area;
   }
@@ -232,7 +218,6 @@ export function isOpenTask(item: BoardItem) {
   return item.kind === "task" && item.status !== "done" && !item.archived;
 }
 
-/** Today in the user's own calendar, for due dates. */
 export function today(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
@@ -263,16 +248,13 @@ export function activityText(entry: Activity) {
   return `${actorName(entry.actor)} ${verb} ${entry.kind === "task" ? "to-do" : KIND_LABEL[entry.kind].toLowerCase()} “${entry.title}”`;
 }
 
-// ---------- links ----------
 
 const ITEM_ID = /^[a-z0-9]{4,24}$/;
 
-/** The link that opens an item in this app, for chat and for Bots. */
 export function itemUrl(id: string, base = typeof location === "undefined" ? "" : `${location.origin}${location.pathname}`) {
   return `${base}?item=${encodeURIComponent(id)}`;
 }
 
-/** A board item link (absolute on this app, or relative), or null. */
 export function parseItemLink(href: string, origin = typeof location === "undefined" ? "" : location.origin): string | null {
   let url: URL;
   try { url = new URL(href, origin || "http://local.invalid"); } catch { return null; }
@@ -281,7 +263,6 @@ export function parseItemLink(href: string, origin = typeof location === "undefi
   return id && ITEM_ID.test(id) ? id : null;
 }
 
-/** A message a Bot can act on, pointing at the item by link. */
 export function askAboutText(item: BoardItem) {
   const what = item.kind === "task" ? "this to-do" : `this ${KIND_LABEL[item.kind].toLowerCase()}`;
   return `About ${what}: [${item.title}](${itemUrl(item.id)}) `;

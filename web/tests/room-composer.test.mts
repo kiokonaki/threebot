@@ -8,8 +8,6 @@ import { MessageChannel } from "node:worker_threads";
 import { Window } from "happy-dom";
 import { buildOnce, domWindow, entryChunk, isModule } from "./support.mts";
 
-// The real room composer, the real store call and the real HTTP boundary: only T3's upload RPC and
-// the gateway's room API are answered by this test.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel {
   constructor() { super(); channels.push(this); }
@@ -46,7 +44,6 @@ assert.ok(entry);
 const directory = await mkdtemp(join(tmpdir(), "bot-room-composer-"));
 const filename = join(directory, "room.mjs");
 await writeFile(filename, entry.code);
-// One module instance: a second import would bring its own copy of React and break hooks.
 const loaded = import(pathToFileURL(filename).href);
 let runtime, root, host, requests, uploads, serial = 0;
 const originalCreate = URL.createObjectURL, originalRevoke = URL.revokeObjectURL;
@@ -86,7 +83,6 @@ const finishUpload = async (index = 0) => {
 beforeEach(async () => {
   localStorage.clear();
   requests = []; uploads = [];
-  // happy-dom's File is not a Node Blob, so the preview URL is stubbed like the chat tests do.
   URL.createObjectURL = () => `blob:room-${serial}-${uploads.length}`;
   URL.revokeObjectURL = () => {};
   runtime = await loaded;
@@ -103,7 +99,6 @@ beforeEach(async () => {
       requests.push({ url: String(url), init, ...result });
       return result.promise;
     }
-    // The gateway's other room routes are irrelevant here; a failed poll is what the store expects.
     if (!url.endsWith("/messages")) return Promise.resolve(new Response("{}", { status: 500 }));
     const result = deferred<Response>();
     requests.push({ url, init, ...result });

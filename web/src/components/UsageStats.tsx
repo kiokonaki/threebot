@@ -1,4 +1,3 @@
-// Settings → Usage stats, and the one-time question that asks for them. Off until the user says yes.
 import { useEffect, useState } from "react";
 import { api, type TelemetryStatus } from "../lib/api";
 import { toast, useApp } from "../store";
@@ -12,7 +11,6 @@ function blockedText(blockedBy: TelemetryStatus["blockedBy"]) {
   return blockedBy === "DO_NOT_TRACK" ? "Off because DO_NOT_TRACK is set on the computer running Threebot." : "Off because THREEBOT_TELEMETRY=0 is set on the computer running Threebot.";
 }
 
-/** The exact JSON of the next ping, gathered on request. */
 function NextPing() {
   const [state, setState] = useState<{ kind: "loading" } | { kind: "ready"; json: string } | { kind: "error" }>({ kind: "loading" });
   useEffect(() => {
@@ -57,7 +55,6 @@ export function UsageStatsPane() {
   </>;
 }
 
-/** Asked once, for new installs and for installs updating from a version without stats. Closing it counts as no. */
 export function UsageStatsPrompt() {
   const dialog = useApp((s) => s.dialog);
   const [open, setOpen] = useState(false);
@@ -66,7 +63,7 @@ export function UsageStatsPrompt() {
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     let live = true;
-    api.telemetry().then((s) => { if (live && !s.asked && !s.blockedBy) setOpen(true); }).catch(() => { /* Ask next time. */ });
+    api.telemetry().then((s) => { if (live && !s.asked && !s.blockedBy) setOpen(true); }).catch(() => {  });
     return () => { live = false; };
   }, []);
   if (!open || dialog) return null;

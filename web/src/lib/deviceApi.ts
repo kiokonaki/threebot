@@ -36,7 +36,6 @@ export function parseDeviceState(value: unknown, threadId: string): DeviceState 
   });
   return { revision: state.revision, hostStatus: string(state.hostStatus), sessions, devices, hosts };
 }
-/** Observe existing sessions only. Mounting the panel never boots or claims a device. */
 export function watchDevices(threadKey: string, emit: (state: DeviceState | Error) => void, client: Pick<T3Client, "stream" | "onReconnect" | "onState"> = threadClient(threadKey)) {
   let stopped = false, generation = 0;
   let stream: ReturnType<T3Client["stream"]> | undefined;
@@ -55,7 +54,6 @@ export function watchDevices(threadKey: string, emit: (state: DeviceState | Erro
   start();
   return () => { stopped = true; generation++; stream?.cancel(); reconnect(); connection(); };
 }
-/** T3's read-only MJPEG fallback; keep environment, host, and device together. */
 export function deviceFrameUrl(threadKey: string, session: DeviceSession, state: DeviceState): string {
   const target = threadTarget(threadKey);
   if (session.threadId !== target.threadId || !state.sessions.some(current => current.hostId === session.hostId && current.deviceId === session.deviceId)) throw new Error("The device is not open in this conversation");

@@ -1,5 +1,3 @@
-// The one ping shape the collector accepts (schema 1). It rebuilds the ping from known fields only, so
-// anything else a client sends is dropped, and refuses values outside the documented forms.
 
 export const SCHEMA = 1;
 export const MAX_BODY_BYTES = 16 * 1024;
@@ -26,8 +24,7 @@ const VERSION = /^(?:\d{1,4}\.\d{1,4}\.\d{1,6}(?:[-+][0-9A-Za-z.-]{1,48})?|other
 const OS = new Set(["linux", "darwin", "win32", "freebsd", "openbsd", "android", "other"]);
 const ARCH = new Set(["x64", "arm64", "arm", "ia32", "riscv64", "ppc64", "s390x", "loong64", "other"]);
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,99}$/;
-const MAX_MODELS = 31; // 30 named models plus "other"
-// A day of tokens past this is a broken client, not usage.
+const MAX_MODELS = 31;
 const MAX_TOKENS = 1e13;
 const MAX_TURNS = 1e7;
 

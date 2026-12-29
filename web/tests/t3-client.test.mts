@@ -7,8 +7,6 @@ import { after, beforeEach, mock, test } from "node:test";
 import { buildOnce, entryChunk } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// Exercise the real RPC client. The transport controls connection lifetimes;
-// no real Bot, browser, timers or server receives any request.
 const directory = await mkdtemp(join(tmpdir(), "bot-t3-client-"));
 const bundle = await buildOnce({ configFile: false, logLevel: "silent", build: { ssr: fileURLToPath(new URL("../src/lib/t3.ts", import.meta.url)), write: false } });
 const entry = entryChunk(bundle);
@@ -75,8 +73,6 @@ test("a rejected queued message is never transmitted on reconnect", async () => 
   const result = client.dispatch({ type: "message.dispatch", commandId: "original", messageId: "original", text: "Original" }).catch((error) => error);
   sockets[0].close();
   assert.ok(await result instanceof T3RpcError);
-  // The UI can now edit/discard the restored draft. Reconnection must not send
-  // its rejected payload behind that user's back.
   reconnects.shift()(); sockets[1].open();
   assert.deepEqual(sockets[1].sent, []);
 });
@@ -125,7 +121,6 @@ test("denied remote credential fails pending reads with an actionable error befo
   const client = new T3Client("denied");
   await assert.rejects(client.call("orchestration.getThreadProjection", { threadId: "same-id" }), /scoped gateway access/);
   assert.equal(sockets.length, 0);
-  // Opening the conversation again after a permission failure must retry the preflight.
   const deniedStream = client.stream("orchestration.subscribeThread", { threadId: "same-id" }, () => {});
   await assert.rejects(deniedStream.done, /scoped gateway access/);
   await assert.rejects(environmentHttp("denied", "/api/assets/id"), /scoped gateway access/);

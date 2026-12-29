@@ -1,7 +1,6 @@
 import { apiRequest } from "./api";
 import type { ModelSelection } from "./types";
 
-/** A room member as the API reports it: a Bot plus the thread created for this room. */
 export type MemberView = {
   slug: string;
   name: string;
@@ -14,7 +13,6 @@ export type MemberView = {
   model: unknown;
   runtimeMode: string;
   lastTurnAt: string | null;
-  /** A member that left the room: its thread is kept for history, never addressed. */
   removed?: boolean;
 };
 
@@ -22,9 +20,7 @@ export type RoomTurnStatus = "queued" | "running" | "done" | "stopped" | "interr
 export type RoomRun = {
   slug: string;
   runId: string | null;
-  /** The wake-up run that produced the published answer. */
   replyRunId?: string;
-  /** The exact assistant item published, even if a device has only seen earlier rows. */
   replyItemId?: string;
   delegationTimedOut?: boolean;
   late?: boolean;
@@ -32,7 +28,6 @@ export type RoomRun = {
   error?: string;
   at?: string;
 };
-/** A file the user sent with a room message: the room keeps this much, T3 keeps the bytes. */
 export type RoomAttachment = { type: "image" | "file"; id: string; name: string; mimeType: string; sizeBytes: number };
 export type RoomTurn = {
   id: string;
@@ -72,9 +67,7 @@ export type RoomSummary = {
   mode: RoomMode;
   members: MemberView[];
   lastTurnAt: string | null;
-  /** The newest user message or member reply; used for ordering and the unread dot. */
   lastActivityAt: string | null;
-  /** A one-line preview of the last user message (or the room's description). */
   lastText: string;
   queued: number;
   running: boolean;
@@ -94,7 +87,6 @@ export type RoomView = {
   turns: RoomTurn[];
 };
 
-/** The same defaults as `server/rooms.mts`. `lead` is filled with the first member on create. */
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   mode: "panel",
   defaultResponder: "lead",
@@ -115,7 +107,6 @@ export type CreateRoomInput = {
   guidance?: string;
   members: string[];
   settings?: Partial<RoomSettings>;
-  /** Sidebar organization; both are accepted on create. */
   pinned?: boolean;
   section?: string | null;
 };

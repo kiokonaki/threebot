@@ -1,6 +1,3 @@
-// What's new in a release, the way T3 Code's update popover shows it: the header line, the highlights,
-// "Plus N more…", the full changelog with each change's author, the contributors and a link to GitHub.
-// Everything comes from parseReleaseNotes as plain text and is rendered as text.
 import { useMemo, useState } from "react";
 import clsx from "clsx";
 import { ChevronRight, ExternalLink } from "lucide-react";
@@ -11,7 +8,6 @@ export interface ReleaseSummary { version: string; url: string; notes: string; p
 
 const external = { target: "_blank", rel: "noopener noreferrer" } as const;
 
-/** A GitHub profile picture, loaded when it scrolls into view, with the login's first letter until then or if it fails. */
 export function GitHubAvatar({ login, size = 20, className }: { login: string; size?: number; className?: string }) {
   const [failed, setFailed] = useState(false);
   return <span aria-hidden="true" className={clsx("release-avatar relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-hover font-medium text-muted", className)} style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }}>
@@ -51,10 +47,6 @@ function Changelog({ notes, url }: { notes: ReleaseNotes; url: string }) {
   </details>;
 }
 
-/**
- * One release's notes. `title` goes before the header line ("What's new", "Your version"); an empty body
- * still shows the version and the GitHub link.
- */
 export function ReleaseNotesView({ release, title, className }: { release: ReleaseSummary; title?: string; className?: string }) {
   const notes = useMemo(() => parseReleaseNotes(release.notes), [release.notes]);
   return <section className={clsx("release-notes min-w-0 text-[13px]", className)} aria-label={`Release notes for v${release.version}`}>

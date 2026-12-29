@@ -1,6 +1,3 @@
-// The instructions every Bot's agent reads (AGENTS.md, linked as CLAUDE.md).
-// The gateway rewrites the managed block whenever a Bot or the global settings change,
-// including the Beta switches (the Projects board section is only there while that beta is on).
 
 import { OBJECT_AVATAR_IDS } from "./object-avatars.mts";
 import { NAMED_COLORS } from "./avatar-color.mts";
@@ -8,29 +5,21 @@ import { renderMemoryBlock, type MemorySnapshot } from "./memory.mts";
 
 const COLOR_NAMES = Object.keys(NAMED_COLORS).join(", ");
 
-/** The parts of a Bot its instructions mention. */
 export type TemplateBot = {
   name: string; slug: string; label?: string; primary?: boolean;
   projectId?: string | null; mainThreadId?: string | null; section?: string | null;
-  /** The Bot's folder; `<botsRoot>/<slug>` unless it was made from an existing project. */
   workspaceRoot?: string;
-  /** Made from an existing project: the folder is the user's, and the Bot's own files are in `.bot/`. */
   adopted?: boolean;
-  /** This Bot's own "Where coding work runs"; absent or null uses the global setting. */
   codingWork?: CodingWork | null;
 };
-/** A machine T3 links, by its environment id; "local" is the machine Threebot runs on. */
 export type CodingMachine = { environmentId: string; label: string };
-/** Settings → Machines → Where coding work runs: the machine to use, and the one to use when it's away. */
 export type CodingWork = { preferred: CodingMachine | null; fallback: CodingMachine | null };
-/** The parts of the global settings its instructions mention. */
 export type TemplateSettings = {
   userName?: string; timezone?: string;
   rules?: { alwaysAsk?: string[]; allowWithoutAsking?: string[] };
   beta?: { projects?: boolean };
   codingWork?: CodingWork | null;
 };
-/** How the Bot reaches connected apps, when Executor is set up. */
 export type TemplateExecutor = { kind?: string; publicUrl?: string; organization?: string; skippedApps?: string[] };
 
 export const MANAGED_START = "<!-- bot:managed:start -->";
@@ -38,14 +27,12 @@ export const MANAGED_END = "<!-- bot:managed:end -->";
 
 export function renderAgentsMd({ bot, settings, botsRoot, executor = null, memory = null, instructions = null }: {
   bot: TemplateBot; settings: TemplateSettings; botsRoot: string; executor?: TemplateExecutor | null; memory?: MemorySnapshot | null;
-  /** An adopted Bot's standing instructions (`.bot/INSTRUCTIONS.md`), already sanitized. Other Bots keep theirs after the block. */
   instructions?: string | null;
 }): string {
   const ask = (settings.rules?.alwaysAsk ?? []).map((r) => `- ${r}`).join("\n") || "- (none)";
   const allow = (settings.rules?.allowWithoutAsking ?? []).map((r) => `- ${r}`).join("\n") || "- (none)";
   const userName = settings.userName || "the user";
   const folder = bot.workspaceRoot ?? `${botsRoot}/${bot.slug}`;
-  // An adopted Bot keeps its own things in .bot/, out of the project and out of git.
   const own = bot.adopted ? ".bot/" : "";
   return `${MANAGED_START}
 # You are ${bot.name}
@@ -162,7 +149,6 @@ ${bot.adopted && instructions?.trim() ? `\n## Standing instructions\nFrom ${user
 const isLocal = (machine: CodingMachine | null | undefined) => !machine || machine.environmentId === "local";
 const machineName = (machine: CodingMachine) => isLocal(machine) ? "this machine (the one Threebot runs on)" : `**${machine.label}** (environmentId \`${machine.environmentId}\`)`;
 
-/** Settings → Machines → Where coding work runs. Nothing set keeps coding work on this machine. */
 export function codingWorkSection(work: CodingWork | null, userName = "the user"): string {
   if (!work?.preferred || isLocal(work.preferred) && isLocal(work.fallback)) return "";
   const preferred = work.preferred, fallback = work.fallback && work.fallback.environmentId !== preferred.environmentId ? work.fallback : null;
@@ -176,7 +162,6 @@ ${!isLocal(preferred) ? `- When ${preferred.label} isn't reachable, ${fallback ?
 `;
 }
 
-/** Only while Settings → Beta → Projects board is on. */
 function projectsBoardSection(userName: string): string {
   return `## Projects board
 - ${userName}'s Projects page is a live board shared by them and every Bot: projects, to-dos, machines, what runs where (services), repos, notes and links, split into areas like work and personal. Use the \`projects_*\` tools on the \`bot\` server; each change shows up on their screen at once, marked as yours.
@@ -211,7 +196,6 @@ export function mergeManaged(existing: string, block: string): string {
   return existing.slice(0, s) + block.trimEnd() + existing.slice(e + MANAGED_END.length);
 }
 
-/** The two parts of `AGENTS.md`: the block Threebot owns and the text the owner owns. */
 export function splitManaged(existing: string): { managed: string; custom: string } | null {
   const start = existing.indexOf(MANAGED_START);
   if (start === -1) return null;
@@ -223,7 +207,6 @@ export function splitManaged(existing: string): { managed: string; custom: strin
   };
 }
 
-/** Keeps the managed block exactly as it is and replaces everything after it. */
 export function replaceCustom(existing: string, custom: string): string {
   const parts = splitManaged(existing);
   if (!parts) throw new Error("The managed block is missing.");

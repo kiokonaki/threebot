@@ -17,7 +17,6 @@ test("isMentionBoundary identifies valid and invalid boundaries", () => {
   assert.equal(isMentionBoundary("*@foo", 1), true);
   assert.equal(isMentionBoundary(".@foo", 1), true);
 
-  // Invalid boundaries: word chars, email, url, double @
   assert.equal(isMentionBoundary("foo@bar", 3), false);
   assert.equal(isMentionBoundary("a@b.com", 1), false);
   assert.equal(isMentionBoundary("https://x/@y", 10), false);
@@ -42,19 +41,15 @@ test("mentionQueryAt extracts query at boundary", () => {
   assert.deepEqual(mentionQueryAt("(@Bo", 4), { start: 1, query: "Bo" });
   assert.deepEqual(mentionQueryAt('"@Bo', 4), { start: 1, query: "Bo" });
 
-  // Invalid: email, url, mid-word
   assert.equal(mentionQueryAt("foo@bar", 7), null);
   assert.equal(mentionQueryAt("a@b.com", 7), null);
   assert.equal(mentionQueryAt("https://x/@y", 12), null);
 });
 
 test("mentionQueryAt closes on newline or > 32 characters", () => {
-  // Newline
   assert.equal(mentionQueryAt("@abc\ndef", 8), null);
-  // Exactly 32 chars is ok
   const q32 = "a".repeat(32);
   assert.deepEqual(mentionQueryAt(`@${q32}`, 33), { start: 0, query: q32 });
-  // 33 chars closes
   const q33 = "a".repeat(33);
   assert.equal(mentionQueryAt(`@${q33}`, 34), null);
 });
@@ -117,10 +112,8 @@ test("mentionSegments splits text into plain runs and bots", () => {
     { text: ", ¿ping?" },
   ]);
 
-  // No mentions: a single run with the original text.
   assert.deepEqual(mentionSegments("Hola equipo", names), [{ text: "Hola equipo" }]);
 
-  // Different casing resolves to the canonical name.
   assert.deepEqual(mentionSegments("@max ping", names), [
     { text: "@max", bot: "Max" },
     { text: " ping" },
@@ -130,19 +123,15 @@ test("mentionSegments splits text into plain runs and bots", () => {
 test("mentionSegments respects word boundaries, multi-word names and code", () => {
   const names = ["Bolt", "Max", "Max Power"];
 
-  // The longest name wins.
   assert.deepEqual(mentionSegments("@Max Power hola", names), [
     { text: "@Max Power", bot: "Max Power" },
     { text: " hola" },
   ]);
 
-  // "@Maxine" is not a mention of Max (word continuation).
   assert.deepEqual(mentionSegments("@Maxine hola", names), [{ text: "@Maxine hola" }]);
 
-  // Emails and URLs are not mentions.
   assert.deepEqual(mentionSegments("escribe a foo@Max.com", names), [{ text: "escribe a foo@Max.com" }]);
 
-  // No mentions inside code, and the code survives verbatim.
   assert.deepEqual(mentionSegments("mira `@Max` aqui", names), [{ text: "mira `@Max` aqui" }]);
   assert.deepEqual(mentionSegments("```\n@Max\n```\nfuera @Max", names), [
     { text: "```\n@Max\n```\nfuera " },

@@ -11,21 +11,15 @@ import { avatarImageFile } from "./avatar-images.mts";
 import { Character } from "./character.mts";
 import { objectDefinition, renderObjectIcon } from "./object-avatars.mts";
 
-// The same engine as the web app, on a DOM with no animation loop. A fixed seed keeps
-// the generated file stable across restarts.
 const { document } = parseHTML("<!doctype html><html><body></body></html>");
 
-// The fields a Bot's look is drawn from, as bot.json stores them. Unknown or invalid values fall back.
 export interface AvatarBot { shape: string; color: string; avatarDefinition?: unknown }
 
-// An icon is shown on T3's page in either theme, so a fill that blends into one of them gets an
-// outline and painted eyes (cut-out eyes would show the page through a body of the same colour).
 const iconInk = (fill: string) => {
   const { light, dark } = avatarInk(fill);
   return { edge: light.edge ?? dark.edge, eye: light.eye ?? dark.eye };
 };
 
-// The object renderer draws no outline: grow the drawing's shape by a hair in the edge colour, under it.
 function outlined(svg: string, edge: string) {
   const open = svg.indexOf(">") + 1, close = svg.lastIndexOf("</svg>");
   const filter = `<filter id="threebot-edge" x="-10%" y="-10%" width="120%" height="120%">`
@@ -50,15 +44,12 @@ export function renderBotAvatar(bot: AvatarBot): string {
   const key = special ? shape : `${shape}:${fill}`;
   if (icons.has(key)) return icons.get(key)!;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  // Without this a browser won't draw the file as an image, and T3 falls back to initials.
   svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   const character = new Character(svg, { shape: special ? "ball" : shape, state: "idle", inkFlat: fill, eyeColor: "#ffffff", sizePx: 64, paused: "hold-pose", random: () => 0.5 });
   const ink = special ? null : iconInk(fill);
   if (special) decorateT3Avatar(svg, character.parts()).holdFrame();
   else if (!ink?.eye) cutoutEyes(svg, character.parts());
   character.destroy();
-  // Regular silhouettes export literal body colors with transparent eye cutouts, or painted eyes
-  // and an outline when the fill is too close to a page colour.
   if (ink) {
     const { body, eyes } = character.parts();
     body.setAttribute("fill", fill);
@@ -75,7 +66,6 @@ export async function ensureBotFavicon(bot: AvatarBot & { workspaceRoot: string;
   if (picture) return picture;
   const svg = renderBotAvatar(bot);
   const revision = createHash("sha256").update(svg).digest("hex").slice(0, 12);
-  // T3 caches by faviconPath. Change the path when the appearance changes.
   const relativePath = `.bot/avatar-${revision}.svg`;
   const file = path.join(bot.workspaceRoot, relativePath);
   if (await readFile(file, "utf8").catch((error) => {

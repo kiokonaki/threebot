@@ -197,7 +197,6 @@ type FakeResponse = {
 };
 type FakeRequest = { method: string; headers: IncomingHttpHeaders; body: unknown; on(event: string, fn: () => void): void; close(): void };
 function fakeResponse() {
-  // The methods are added just below.
   const res = { status: 0, headers: {}, chunks: [] as string[], ended: false, listeners: {} } as FakeResponse;
   res.writeHead = (status, headers) => { res.status = status; res.headers = headers; };
   res.write = (chunk) => { res.chunks.push(String(chunk)); return true; };
