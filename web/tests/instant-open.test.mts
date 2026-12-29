@@ -3,7 +3,6 @@ import { test, after } from 'node:test';
 import { buildOnce, entryChunk } from './support.mts';
 import { fileURLToPath } from 'node:url';
 
-// Node has no IndexedDB, which is exactly the case the cache has to survive: it falls back to memory.
 globalThis.localStorage = { getItem: () => null, setItem() {} } as unknown as Storage;
 globalThis.location = new URL('http://instant-open.test') as unknown as Location;
 globalThis.window = { setInterval() {}, clearInterval() {}, addEventListener() {} } as unknown as typeof window;

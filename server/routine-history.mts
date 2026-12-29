@@ -1,17 +1,11 @@
-// T3 remains the scheduler. This stores observed dispatches and task-to-run
-// references only; prompts, webhook tokens, bodies and errors are never stored.
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-/** A scheduled task from T3's `scheduledTasks.subscribe`, as far as this file reads it. */
 export type RoutineTask = { id: string; projectId?: string | null; threadId?: string | null; lastRunAt?: string | null; lastRunStatus?: string | null; runCount?: number };
-/** A message of T3's thread projection; `scheduledTaskId` is absent on ordinary messages. */
 type ProjectionMessage = { id: string; scheduledTaskId?: string | null };
 type ProjectionRun = { id: string; threadId: string; userMessageId: string; requestedAt: string; startedAt?: string | null; status: unknown };
-/** The parts of T3's `orchestration.getThreadProjection` result that point a run at a routine. */
 export type RoutineProjection = { messages?: ProjectionMessage[] | null; runs?: ProjectionRun[] | null };
-/** One observed dispatch or execution. Only references, never content. */
 export type RoutineHistoryRow = {
   id: string;
   taskId: string;
@@ -23,13 +17,10 @@ export type RoutineHistoryRow = {
   source: 'dispatch' | 'execution';
 };
 type RoutineHistoryState = { version: 1; observingSince: string; rows: RoutineHistoryRow[] };
-/** A thread from T3's shell subscription. */
 type ShellThread = { id: string; projectId?: string | null; updatedAt?: string | null };
 type TaskEvent = { tasks?: RoutineTask[] };
-/** `thread` is set on `thread.updated`, `snapshot` on `snapshot`. */
 type ShellEvent = { kind?: string; snapshot?: { threads?: ShellThread[] | null } | null; thread: ShellThread };
 type RpcStream = { done: Promise<unknown>; cancel(): void };
-/** The T3 RPC connection this needs (T3Client fits). Stream events are T3's JSON. */
 export type RoutineRpcClient = {
   call(tag: string, payload: Record<string, unknown>): Promise<unknown>;
   stream(tag: string, payload: Record<string, unknown>, onItem: (event: any) => void): RpcStream;
@@ -39,7 +30,7 @@ const ID = /^[\w:%.-]{1,600}$/;
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted', 'rolled_back']);
 const stamp = (value: unknown): string | null => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
 const id = (value: unknown): string | null => typeof value === 'string' && ID.test(value) ? value : null;
-const cancel = (stream: RpcStream | null | undefined) => { try { stream?.cancel(); } catch { /* A closed transport has already ended its reads. */ } };
+const cancel = (stream: RpcStream | null | undefined) => { try { stream?.cancel(); } catch {  } };
 const dispatchStatus = (value: string | null | undefined): string => ({ succeeded: 'dispatched', failed: 'dispatch_failed', running: 'dispatching' } as Partial<Record<string, string>>)[value as string] ?? 'unknown';
 function triggerFromMessage(messageId: string | null | undefined, taskId: string): RoutineHistoryRow['trigger'] {
   const prefix = `scheduled-task-message:${taskId}:`;
@@ -48,7 +39,6 @@ function triggerFromMessage(messageId: string | null | undefined, taskId: string
   return tail.includes(':webhook:') || tail.startsWith('webhook:') ? 'webhook' : tail.endsWith(':manual') ? 'manual' : tail.endsWith(':scheduled') ? 'scheduled' : 'unknown';
 }
 export function createRoutineHistory({ file, now = () => new Date().toISOString(), limit = 200 }: { file: string; now?: () => string; limit?: number }) {
-  // Every reader goes through serial(), which loads it first.
   let state!: RoutineHistoryState; let queue: Promise<unknown> = Promise.resolve(); const previous = new Map<string, { lastRunAt: string | null; status: string | null | undefined; count: number | undefined }>();
   const load = async (): Promise<void> => {
     if (state) return;
@@ -74,8 +64,6 @@ export function createRoutineHistory({ file, now = () => new Date().toISOString(
         const taskId = id(task.id); if (!taskId) continue;
         const current = { lastRunAt: stamp(task.lastRunAt), status: task.lastRunStatus, count: task.runCount };
         const old = previous.get(taskId);
-        // A reconnect's initial summary is not an observed run. Leave it in
-        // the task summary, and recover actual executions from projections.
         if (old && current.lastRunAt && (old.lastRunAt !== current.lastRunAt || old.status !== current.status)) rows.push({ id: `dispatch:${taskId}:${current.lastRunAt}`, taskId, at: current.lastRunAt, status: dispatchStatus(current.status), trigger: 'unknown', threadId: id(task.threadId), runId: null, source: 'dispatch' });
         previous.set(taskId, current);
       }
@@ -87,9 +75,7 @@ export function createRoutineHistory({ file, now = () => new Date().toISOString(
       for (const run of projection.runs ?? []) {
         const message = messages.get(run.userMessageId);
         if (!message || !id(run.id) || !id(run.threadId) || !stamp(run.requestedAt) || typeof run.status !== 'string') continue;
-        // Kept above only when it is one of taskIds.
         const taskId = message.scheduledTaskId as string;
-        // No assistant text, title, errors or user-supplied data goes in this file.
         const status = TERMINAL.has(run.status) || ['queued','preparing','starting','running','waiting'].includes(run.status) ? run.status : 'unknown';
         rows.push({ id: `execution:${run.threadId}:${run.id}`, taskId, at: stamp(run.startedAt) ?? run.requestedAt, status, trigger: triggerFromMessage(message.id, taskId), threadId: run.threadId, runId: run.id, source: 'execution' });
       }
@@ -100,8 +86,6 @@ export function createRoutineHistory({ file, now = () => new Date().toISOString(
   };
 }
 
-/** Register behind the gateway's existing authentication boundary. One handler
- * owns both read subscriptions; close() is available to tests/shutdown owners. */
 export function createRoutineHistoryRoutes({ rpc, file, timeoutMs = 15000 }: { rpc: () => Promise<RoutineRpcClient>; file: string; timeoutMs?: number }) {
   const bounded = <T,>(promise: Promise<T>): Promise<T> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -117,7 +101,7 @@ export function createRoutineHistoryRoutes({ rpc, file, timeoutMs = 15000 }: { r
     pump();
   };
   const pump = () => {
-    while (connection && workers < 2 && work.size) { // Reads wait for the next connection, which re-queues every thread.
+    while (connection && workers < 2 && work.size) {
       const [key, thread] = work.entries().next().value!; work.delete(key); workers++;
       void bounded(connection.call('orchestration.getThreadProjection', { threadId: key })).then(async (projection) => {
         await history.consumeProjection(projection as RoutineProjection, new Set(tasks.map((task) => task.id))); stamps.set(key, thread.updatedAt);

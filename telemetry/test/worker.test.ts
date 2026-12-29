@@ -13,7 +13,6 @@ const ping = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** D1 over node:sqlite, running the real schema.sql. */
 function fakeD1(): D1Database & { sqlite: DatabaseSync } {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
@@ -32,7 +31,6 @@ test("validation keeps only documented fields", () => {
   assert.deepEqual(Object.keys(result.ping).sort(), ["arch", "bots", "features", "installId", "node", "os", "routines", "schema", "t3code", "threebot", "tokens"]);
   assert.deepEqual(Object.keys(result.ping.features).sort(), ["autoUpdate", "freshSessionRoutines", "projects"]);
   assert.deepEqual(Object.keys(result.ping.tokens!.m).sort(), ["cacheCreationTokens", "cachedInputTokens", "inputTokens", "outputTokens", "turns"]);
-  // No tokens section (older T3 Code) is fine.
   const { tokens: _, ...noTokens } = ping();
   const older = validatePing({ ...noTokens, t3code: null, routines: null });
   assert.ok(older.ok); assert.equal(older.ping.tokens, null);

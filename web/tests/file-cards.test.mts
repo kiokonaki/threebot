@@ -49,7 +49,6 @@ test("fileSizeFromHead reads Content-Length and rejects nothing", async () => {
     assert.equal(await fileSizeFromHead("https://assets.example/library/report.pdf"), null, "a missing file has no size");
     globalThis.fetch = (() => Promise.reject(new Error("offline"))) as typeof fetch;
     assert.equal(await fileSizeFromHead("https://assets.example/library/report.pdf"), null, "a failed request resolves to null");
-    // The asset proxy answers HEAD without a length; a one-byte range request carries the total.
     globalThis.fetch = ((_url: string, init?: RequestInit) => Promise.resolve(init?.method === "HEAD"
       ? new Response(null, { status: 200 })
       : new Response("x", { status: 206, headers: { "Content-Range": "bytes 0-0/36864" } }))) as typeof fetch;

@@ -9,8 +9,6 @@ import { Window } from "happy-dom";
 import { buildOnce, domWindow, entryChunk } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// The real chat image thumbnails, attachment tiles, gallery and viewer in React DOM. T3's signing RPC and the
-// browser's new tab and downloads are the external boundaries.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel { constructor() { super(); channels.push(this); } };
 const window = domWindow(new Window({ url: "https://image-viewer.test/chat", settings: { navigation: { disableChildFrameNavigation: true }, enableImageFileLoading: false } }));
@@ -46,7 +44,6 @@ const key = async (name) => act(async () => { window.dispatchEvent(new window.Ke
 const pointer = async (target, type, x, y = 100, pointerId = 1) => act(async () => { target.dispatchEvent(new window.PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId, button: 0, isPrimary: pointerId === 1 })); await flush(); });
 const tap = async (target, x = 100) => { await pointer(target, "pointerdown", x); await pointer(target, "pointerup", x); };
 const workspace = { workspaceRoot: "/workspace/bots/example", threadId: "main", openFile() {} };
-// One message: an attached photo, then a Bot-posted workspace image and a remote image in its text.
 const message = () => h(MessageImages, null,
   h(ChatAttachmentList, { attachments: [{ id: "photo", type: "image", name: "photo.png", mimeType: "image/png", sizeBytes: 512 }] }),
   h(WorkspaceFileContext, { value: workspace }, h("p", null,
@@ -70,7 +67,6 @@ test("chat images are labelled thumbnail buttons; text and links around them are
   assert.equal(chart.tagName, "BUTTON");
   assert.equal(chart.type, "button");
   assert.ok(chart.classList.contains("chat-inline-image"));
-  // Its own signature: the attachment beside it looks for a kept copy first, so either may sign first.
   assert.match(chart.querySelector("img").getAttribute("src"), /^\/t3\/assets\/signed-[12]$/);
   assert.equal(chart.querySelector("img").alt, "Weekly chart");
   assert.equal(button("Open image: Remote picture").querySelector("img").getAttribute("src"), "https://example.com/remote.png");

@@ -9,8 +9,6 @@ import { Window } from "happy-dom";
 import { buildOnce, domWindow, entryChunk } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// Actual ReactMarkdown, React DOM and clipboard helper. Only the browser's
-// clipboard boundary and two-second status clock are controlled by these tests.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel { constructor() { super(); channels.push(this); } };
 const window = domWindow(new Window({ url: "https://markdown-code.test" }));

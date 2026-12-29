@@ -131,12 +131,6 @@ const textarea = () => host.querySelector("textarea") as HTMLTextAreaElement;
 const menu = () => host.querySelector('[role="listbox"]') as HTMLElement | null;
 const options = () => Array.from(host.querySelectorAll('[role="option"]')) as HTMLElement[];
 
-/**
- * Comparing a DOM node with null through assert.equal/assert.strictEqual is a trap: on failure
- * Node inspects the node to build the message, happy-dom walks parent -> document -> window and
- * the process grows to tens of GB (measured: 13.5 GB and a hang). A boolean costs milliseconds
- * and the message is just as clear.
- */
 const assertNoMenu = (message = "menu closed") => assert.ok(menu() === null, message);
 
 const type = async (value: string) => {
@@ -178,20 +172,16 @@ test("arrow keys navigate menu and Enter picks without sending", async () => {
   assert.equal(opts[0].getAttribute("aria-selected"), "true");
   assert.equal(opts[1].getAttribute("aria-selected"), "false");
 
-  // Move down
   await keyDown("ArrowDown");
   assert.equal(options()[0].getAttribute("aria-selected"), "false");
   assert.equal(options()[1].getAttribute("aria-selected"), "true");
 
-  // Move down wraps to top
   await keyDown("ArrowDown");
   assert.equal(options()[0].getAttribute("aria-selected"), "true");
 
-  // Move up wraps to bottom
   await keyDown("ArrowUp");
   assert.equal(options()[1].getAttribute("aria-selected"), "true");
 
-  // Enter picks Beta
   await keyDown("Enter");
   assertNoMenu("menu closed");
   assert.equal(textarea().value, "Check @Beta ");
@@ -203,11 +193,9 @@ test("Escape closes menu and Enter with menu closed sends", async () => {
   await type("Ask @");
   assert.ok(menu());
 
-  // Escape closes
   await keyDown("Escape");
   assertNoMenu();
 
-  // Enter sends
   await keyDown("Enter");
   assert.equal(sends.length, 1);
   assert.equal(sends[0].command.text, "Ask @");
@@ -221,7 +209,6 @@ test("Escape dismisses the menu only until you type again", async () => {
   await keyDown("Escape");
   assertNoMenu();
 
-  // Typing again invalidates the dismissal: the menu must come back.
   await type("Ask @A");
   assert.ok(menu(), "menu reopened after typing");
 });
@@ -233,11 +220,9 @@ test("picking a bot inserts @Name and allows typing to continue", async () => {
   assert.equal(options().length, 1);
   assert.equal(options()[0].getAttribute("aria-label"), "Alpha");
 
-  // Pick via Enter
   await keyDown("Enter");
   assert.equal(textarea().value, "@Alpha ");
 
-  // Continue typing
   await type("@Alpha please review");
   assert.equal(textarea().value, "@Alpha please review");
   assertNoMenu();

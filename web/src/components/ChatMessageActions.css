@@ -59,7 +59,6 @@
 .chat-message-action-menu[data-mobile="true"] .chat-message-action-group button[role="menuitem"] { position: relative; }
 .chat-message-action-menu[data-mobile="true"] .chat-message-action-group button[role="menuitem"] + button[role="menuitem"]::before { content: ""; position: absolute; inset: 0 0 auto 48px; border-top: 1px solid var(--border); }
 .chat-message-action-menu[data-mobile="true"] > p { padding-top: 12px; font-size: 14px; }
-/* Reactions sit on the lower edge of the message, as in the native transcript. */
 .chat-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: -6px; padding-inline: 10px; position: relative; z-index: 1; }
 .chat-reactions button {
   display: grid; min-width: 32px; height: 26px; place-items: center; padding-inline: 7px;

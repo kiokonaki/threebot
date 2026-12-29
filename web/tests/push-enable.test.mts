@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-// enablePushNotifications in a page that has Notification but no Push API, like the Mac app's web view.
 const globals = globalThis as Record<string, unknown>;
 const saved = { window: globals.window, Notification: globals.Notification, navigator: globals.navigator, fetch: globals.fetch, localStorage: globals.localStorage };
 afterEach(() => { for (const [key, value] of Object.entries(saved)) Object.defineProperty(globals, key, { value, configurable: true, writable: true }); });
@@ -12,7 +11,6 @@ function memoryStorage() {
   return { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value), removeItem: (key: string) => void items.delete(key) };
 }
 
-/** A browser with one push subscription; `log` records the order of gateway calls and unsubscribes. */
 function pushBrowser(gateway: (url: string) => Response, subscribing: Promise<void> = Promise.resolve()) {
   const log: string[] = [];
   let subscription: { endpoint: string; options: object; unsubscribe(): Promise<boolean>; toJSON(): object } | null = null;
@@ -56,7 +54,6 @@ test("refused or denied permission stays not enabled without the Push API", asyn
 test("with the Push API, enabling still needs a working subscription", async () => {
   globals.window = { PushManager: class {} };
   globals.Notification = fakeNotification("granted", "granted");
-  // No service worker in this test, so the subscription cannot be made.
   const result = await enablePushNotifications();
   assert.equal(result.ok, false);
   assert.match(result.reason ?? "", /cannot receive push/i);
@@ -89,7 +86,6 @@ test("push stays off across a reload until Settings turns it on again", async ()
   const browser = pushBrowser((url) => url === "/api/push/key" ? Response.json({ publicKey: "AQAB" }) : Response.json({ ok: true }));
   assert.equal((await disablePushNotifications()).ok, true);
   browser.log.length = 0;
-  // What main.tsx runs on every load while the browser's permission is still granted.
   const quiet = await ensurePushSubscription();
   assert.equal(quiet.ok, false);
   assert.deepEqual(browser.log, [], "no new subscription is made or sent");
@@ -117,7 +113,6 @@ test("a subscription the browser rotates while push is turned off is removed too
   const browser = pushBrowser((url) => url === "/api/push/key" ? Response.json({ publicKey: "AQAB" }) : Response.json({ ok: true }));
   const registration = await (globalThis as any).navigator.serviceWorker.getRegistration();
   const first = await registration.pushManager.getSubscription();
-  // Off reads endpoint A; by its next look the browser has rotated to B (and the worker renewed it).
   let rotated: { endpoint: string; unsubscribe(): Promise<boolean> } | null = { endpoint: "https://fcm.googleapis.com/wp/rotated", async unsubscribe() { browser.log.push("browser unsubscribe rotated"); rotated = null; return true; } };
   let reads = 0;
   registration.pushManager.getSubscription = async () => (reads++ === 0 ? first : rotated);

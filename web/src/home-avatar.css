@@ -1,6 +1,3 @@
-/* Raster evidence and derivations: docs/parity/home-avatar-geometry.md.
-   Native font metrics and Android safe-area origins remain unmeasured.
-   Keep desktop values and typography; normalize full-page y to the Back control. */
 @media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {
   .bot-modal-backdrop > .edit-bot-sheet,
   .bot-modal-backdrop > .avatar-editor-sheet { border-radius: 0; }
@@ -33,7 +30,6 @@
   .dark .avatar-editor-sheet .avatar-photo-actions button + button::before { background: #332e4a; }
   .avatar-editor-sheet .avatar-upload-hint { padding-inline: 18.286px; }
 
-  /* The creation sheet has a measurable top edge at raster y=136. */
   .new-bot-sheet .new-bot-preview { padding-top: 16.952px; }
   .new-bot-preview > button { display: flex; }
   .new-bot-sheet .new-bot-name { margin-top: 67.048px; }

@@ -9,8 +9,6 @@ import { Window } from "happy-dom";
 import { buildOnce, domWindow, entryChunk, isModule } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// Run the actual Composer, AttachmentPicker, React DOM and store. Only the RPC
-// and upload HTTP boundaries are replaced; no shared browser or server is used.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel {
   constructor() { super(); channels.push(this); }
@@ -21,8 +19,6 @@ for (const key of ["window", "document", "navigator", "HTMLElement", "Element", 
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.getComputedStyle = window.getComputedStyle.bind(window);
-// happy-dom does not implement comma-separated media queries; use its actual
-// width matcher for the app's mobile query in this phone-sized DOM.
 const matchMedia = window.matchMedia.bind(window);
 window.matchMedia = (query) => matchMedia(query === "(max-width: 760px), (pointer: coarse)" ? "(max-width: 760px)" : query);
 const src = fileURLToPath(new URL("../src/", import.meta.url));
@@ -49,7 +45,6 @@ let runtime, root, host, bot, sends, uploads, createdUrls, revokedUrls, serial =
 const originalCreate = URL.createObjectURL, originalRevoke = URL.revokeObjectURL;
 const load = () => import(`${pathToFileURL(filename).href}?instance=${serial++}`);
 const deferred = <T = unknown,>() => { let resolve, reject; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
-// The DOM types have no SpeechRecognition constructor; the app looks it up on window.
 type SpeechWindow = typeof window & { SpeechRecognition?: new () => unknown };
 function boundaries() {
   runtime.useApp.setState({ bots: { [bot.slug]: bot }, threads: { child: { id: "child", activeRunId: "active-run", modelSelection: { instanceId: "claude", model: "opus", options: [{ id: "effort", value: "medium" }] } } }, projects: {}, providers: [{
@@ -177,7 +172,6 @@ test("the mobile mic starts real dictation only on an explicit tap", async () =>
   assert.equal(sends.length, 0, "dictation creates a draft without sending it");
 });
 
-// What /t3/api/voice/status answers (the supported shapes of T3Status in src/lib/t3Speech.ts).
 type FakeSpeechStatus = { supported: boolean; state: string; model: string; languages?: string[] };
 function fakeT3Speech({ status = { supported: true, state: "ready", model: "Fixture model", languages: ["en", "es"] }, text = "Hola mundo", statusGate = null }: { status?: FakeSpeechStatus; text?: string; statusGate?: Promise<void> | null } = {}) {
   const calls = [], tracks = [];
@@ -379,7 +373,6 @@ test("mobile Enter key does not submit, while Ctrl+Enter or desktop Enter submit
   await runtime.act(async () => sends[0].resolve({ sequence: 1 }));
   assert.equal(textarea().value, "");
 
-  // Desktop Enter behavior
   window.happyDOM.setWindowSize({ width: 1200, height: 900 });
   await render({ key: "desktop" });
   await type("Desktop draft text");

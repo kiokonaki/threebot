@@ -117,7 +117,6 @@ test("a Bot made from a project keeps its instructions in .bot/INSTRUCTIONS.md, 
   t.after(() => rm(project, { recursive: true }));
   const botDir = join(project, ".bot");
   await mkdir(botDir);
-  // CLAUDE.local.md was the user's own file before adoption; its text after the block is theirs.
   const claude = join(project, "CLAUDE.local.md");
   await writeFile(claude, `${managed}\n\nMy personal notes.\n`);
   const target = { kind: "adopted" as const, botDir, renderedFiles: [claude, join(project, "AGENTS.override.md")] };
@@ -134,7 +133,6 @@ test("a Bot made from a project keeps its instructions in .bot/INSTRUCTIONS.md, 
   if (saved.ok) assert.equal(saved.revision, after.revision);
   assert.equal((await saveInstructions(target, { text: "stale", expectedRevision: before.revision })).ok, false);
 
-  // The gateway copies them into the managed block; a later rewrite of the block keeps the user's text.
   const block = renderAgentsMd({ bot: { name: "Repo Bot", slug: "repo", adopted: true, workspaceRoot: project }, settings: { userName: "Sam" }, botsRoot: "/bots", instructions: await readAdoptedInstructions(botDir) });
   assert.match(block, /## Standing instructions\nFrom Sam, in `\.bot\/INSTRUCTIONS\.md`[\s\S]*- Triage issues\.[\s\S]*<!-- bot:managed:end -->\n$/u);
   assert.equal((block.match(/<!-- bot:managed:end -->/gu) ?? []).length, 1);
@@ -156,7 +154,6 @@ test("an adopted Bot's size check counts the section the text is wrapped in", as
   await mkdir(botDir);
   const claude = join(project, "CLAUDE.local.md");
   const target = { kind: "adopted" as const, botDir, renderedFiles: [claude] };
-  // The text alone fits under 32,000 bytes; with its heading it would not.
   await writeFile(claude, "x".repeat(INSTRUCTION_LIMITS.maxTotalBytes - 300));
   const before = await readInstructions(target);
   const result = await saveInstructions(target, { text: "y".repeat(200), expectedRevision: before.revision });

@@ -45,7 +45,6 @@ test("a pinned room model wins, but the Bot keeps its own runtime mode", async (
   const resolved = await resolveMemberLaunch({
     rpc,
     bot: bot("alpha"),
-    // An old rooms.json may still carry a room-wide mode; it must not raise the Bot's.
     settings: settings({ runtimeMode: "full-access", model: { instanceId: "codex", model: "pinned" } } as never),
     defaults: {},
   });

@@ -6,10 +6,8 @@ import path from "node:path";
 
 const run = promisify(execFile);
 
-/** One machine from `t3 environment list --json`, as far as this file reads it (the CLI's own JSON). */
 export type ThreadLink = { environmentId?: unknown; status?: unknown; urls?: unknown };
 export type ThreadTarget = { environmentId: string; threadId: string };
-/** Runs the T3 CLI; only `stdout` is read. */
 export type ExecCli = (file: string, args: string[], options: { timeout: number; maxBuffer: number }) => Promise<{ stdout: string }>;
 
 export function linkedThreadUrl(links: unknown, { environmentId, threadId }: ThreadTarget): string {
@@ -24,12 +22,11 @@ export function linkedThreadUrl(links: unknown, { environmentId, threadId }: Thr
       url.pathname = `/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
       url.search = ""; url.hash = "";
       return url.href;
-    } catch { /* A malformed stored address is not a redirect destination. */ }
+    } catch {  }
   }
   throw Object.assign(new Error("This linked machine has no usable T3 Code address."), { status: 502 });
 }
 
-/** Use T3's supported CLI for public connection metadata; credentials never leave T3. */
 export function createThreadLinkResolver({ cli = process.env.T3_CLI, home = process.env.HOME, exec = run }: { cli?: string; home?: string; exec?: ExecCli } = {}): (target: ThreadTarget) => Promise<string> {
   let cached: unknown[] | null = null;
   let expiresAt = 0;

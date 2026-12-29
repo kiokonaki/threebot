@@ -7,12 +7,6 @@ import type { InstructionFile } from "../lib/instructions";
 
 type View = "write" | "preview";
 
-/**
- * The focused editor for a Bot's standing instructions. It lives outside the narrow Details panel
- * on desktop and takes the whole sheet on a phone, so a long document is not edited through a
- * 280px keyhole. The tab owns loading, revisions and conflicts; this component only collects the
- * draft and makes the save/discard decisions visible.
- */
 export function InstructionsEditor({
   bot, file, draft, onDraft, totalBytes, tooLong, overWarn, lengthError,
   unchanged, saving, conflict, error, confirmDiscard, onSave, onOverwrite, onUseTheirs,
@@ -40,7 +34,6 @@ export function InstructionsEditor({
 }) {
   const [view, setView] = useState<View>("write");
   const editor = useRef<HTMLTextAreaElement>(null);
-  // Open with the cursor after the existing text, where an addition usually goes.
   useEffect(() => {
     const field = editor.current;
     if (field) field.setSelectionRange(field.value.length, field.value.length);

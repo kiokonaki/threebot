@@ -3,7 +3,6 @@ import { ChevronLeft, Search } from "lucide-react";
 
 type EmojiGroup = { name: string; emojis: { emoji: string; name: string; slug: string }[] };
 
-// The catalog is large and rarely opened, so it stays out of the main bundle.
 let catalog: Promise<EmojiGroup[]> | null = null;
 function loadCatalog() {
   catalog ??= import("unicode-emoji-json/data-by-group.json").then((module) => module.default as EmojiGroup[]);

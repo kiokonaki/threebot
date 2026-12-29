@@ -19,7 +19,6 @@ async function setup(reply: (call: Call) => Response) {
   return { dir, calls, service };
 }
 
-/** 16 kHz mono PCM16 WAV of `seconds` silence, as the browser sends. */
 function makeWav(seconds: number, rate = 16_000) {
   const data = Math.round(seconds * rate) * 2;
   const out = Buffer.alloc(44 + data);
@@ -50,7 +49,6 @@ test("keys are stored encrypted and never returned", async () => {
   assert.doesNotMatch(await readFile(path.join(dir, "transcription.json"), "utf8"), /sk-secret/);
   await assert.rejects(service.update({ model: "whisper-1" }), /listed models/);
   await assert.rejects(service.update({ apiKey: { provider: "gemini", value: "has space" } }), /doesn't look right/);
-  // Removing the key of the chosen provider would leave dictation broken; turn it off first.
   await assert.rejects(service.update({ apiKey: { provider: "openai", value: "" } }), /API key/);
   assert.equal((await service.update({ provider: null, apiKey: { provider: "openai", value: "" } })).hasKey.openai, false);
 });
@@ -98,7 +96,6 @@ test("Gemini gets inline WAV with language codes and returns the joined text", a
 test("provider failures become readable errors without the key", async () => {
   const { service } = await setup(() => Response.json({ error: { message: "Incorrect API key provided: sk-wrong. You can find your API key at https://platform.openai.com/account/api-keys." } }, { status: 401 }));
   await service.update({ apiKey: { provider: "openai", value: "sk-wrong" }, provider: "openai" });
-  // OpenAI quotes the (masked) key it got; none of it reaches the browser or the log.
   await assert.rejects(service.transcribe(wav, "en-US"), (e: any) => e.status === 502 && /rejected the API key: Incorrect API key provided: \[key\]\. You can find/.test(e.message) && !/sk-/.test(e.message));
   assert.equal(providerMessage("API key not valid: AIzaSyD-abc_123. Please pass a valid API key."), "API key not valid: [key]. Please pass a valid API key.");
   await assert.rejects(service.transcribe(Buffer.alloc(0), "en-US"), (e: any) => e.status === 413);
@@ -109,7 +106,6 @@ test("recordings over five minutes are refused before any provider call, whateve
   const { service } = await setup(() => { calls++; return Response.json({ text: "ok" }); });
   await service.update({ apiKey: { provider: "openai", value: "sk-test" }, provider: "openai" });
   assert.equal(await service.transcribe(makeWav(300), "en-US"), "ok");
-  // 12 MB holds over six minutes at 16 kHz, and far more at 8 kHz: the duration is what counts.
   await assert.rejects(service.transcribe(makeWav(301), "en-US"), (e: any) => e.status === 413 && /5 minutes/.test(e.message));
   await assert.rejects(service.transcribe(makeWav(600, 8_000), "en-US"), (e: any) => e.status === 413);
   await assert.rejects(service.transcribe(Buffer.from("RIFF....WAVEfmt fake audio"), "en-US"), (e: any) => e.status === 415);
@@ -224,7 +220,7 @@ test("live relay: audio goes up as base64, text comes back, stop commits and clo
   relayLiveDictation(client as any, upstream as any, { model: "gpt-live-transcribe", lang: "tr-TR", log: { warn() {} } });
   assert.equal(upstream.events()[0].type, "session.update");
   client.emit("message", Buffer.from([1, 0, 2, 0]), true);
-  client.emit("message", Buffer.from([1, 0, 2]), true); // odd length: not PCM16
+  client.emit("message", Buffer.from([1, 0, 2]), true);
   assert.deepEqual(upstream.events().slice(1), [{ type: "input_audio_buffer.append", audio: Buffer.from([1, 0, 2, 0]).toString("base64") }]);
   upstreamEvent(upstream, { type: "conversation.item.input_audio_transcription.delta", item_id: "a", delta: "Merhaba" });
   client.emit("message", Buffer.from(JSON.stringify({ type: "stop" })), false);

@@ -446,7 +446,6 @@ test("PR chips read live status on mount, keep the link and title, and refresh o
 });
 
 test("PRs already merged or closed when the thread loads show no chip", async () => {
-  // #2's snapshot is stale ("open") but T3 reports it merged: that is how Roka's chips looked stuck.
   prDetail = { state: "merged" };
   await render(TaskChanges, { state: withPRs([prLink(2), prLink(10, { state: "merged" }), prLink(11, { state: "closed" })]) });
   await settle();

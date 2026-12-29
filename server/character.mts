@@ -1,6 +1,3 @@
-// The Threebot character: one SVG body, two eyes and a layer of effects, all drawn from
-// numbers each frame. Works in a browser and under linkedom on the server, where it only
-// ever renders a still frame. Nothing here reads the clock: callers advance it with step().
 const NS = "http://www.w3.org/2000/svg";
 const TAU = Math.PI * 2;
 export const RADIUS = 114.27;
@@ -15,7 +12,6 @@ const approach = (value: number, target: number, rate: number, dt: number) => va
 const wave = (t: number, speed: number, phase = 0) => Math.sin(t * speed * TAU + phase);
 const fixed = (n: number) => (Math.abs(n) < 1e-4 ? 0 : n).toFixed(2);
 
-// Silhouettes are radius functions of angle, so any two can morph without matching points.
 type Silhouette = (a: number) => number;
 const superellipse = (n: number, ax = 1, ay = 1): Silhouette => (a) => {
   const c = Math.abs(Math.cos(a)) / ax, s = Math.abs(Math.sin(a)) / ay;
@@ -26,7 +22,6 @@ const polygon = (sides: number, rotation: number, softness: number): Silhouette 
   return mix(Math.cos(Math.PI / sides) / Math.cos(local), 1, softness);
 };
 const lobes = (count: number, depth: number, phase = 0, sharpness = 1): Silhouette => (a) => 1 - depth + depth * ((1 + Math.cos(count * a + phase)) / 2) ** sharpness;
-// Measured from the top of the shape: a notch, two lobes, then in to a soft point.
 const heart: Silhouette = (a) => {
   const x = Math.abs(Math.atan2(Math.cos(a), -Math.sin(a))) / Math.PI;
   if (x < 0.3) return 0.6 + 0.42 * Math.sin((x / 0.3) * (Math.PI / 2)) ** 0.8;
@@ -54,11 +49,8 @@ const SILHOUETTES: Record<string, Silhouette> = {
 export const SILHOUETTE_NAMES = Object.keys(SILHOUETTES);
 const silhouette = (name: string) => SILHOUETTES[name] ?? SILHOUETTES.ball;
 
-// A face is two soft bars. gap and y place them, length and width size them, tilt leans
-// them (mirrored by lean), bend curves them, round takes them from bar to circle.
 const FACE = { gap: 30, y: -8, length: 60, width: 22, tilt: 0, lean: 0, bend: 0, round: 3.4, left: 1, right: 1, sweep: 0 };
 const LIFE = { squash: 0, bob: 0, bobSpeed: 0.5, rock: 0, rockSpeed: 0.4, spin: 0, breathe: 1, blink: true };
-// A pose is a face plus the life values (bob, rock, blink...) layered over it.
 type Pose = typeof FACE & typeof LIFE;
 type NumberKey = { [K in keyof Pose]: Pose[K] extends number ? K : never }[keyof Pose];
 const face = (values: Partial<Pose>) => ({ ...FACE, ...values });
@@ -89,7 +81,6 @@ const POSES: Record<string, ReturnType<typeof face>> = {
   notifying: face({ length: 54, width: 50, round: 2, gap: 38, y: 18, bob: 5, bobSpeed: 1.4 }),
   dragging: face({ length: 44, width: 26, y: 8, rock: 8, rockSpeed: 1.6 }),
 };
-// Folded states pull the body down to a small planet and hand the frame to an effect.
 const FOLDS: Record<string, number> = { thinking: 1, orbit: 1, radar: 1, progress: 1, spawning: 1, loading: 1, dictating: 1, writing: 1, sending: 1, receiving: 1, uploading: 1, alerting: 1, bouncing: 1, "powering-down": 1 };
 const FOLD_SCALE = 0.17;
 const pose = (state: string): Pose => ({ ...LIFE, ...(POSES[state] ?? POSES.idle) });
@@ -110,8 +101,6 @@ function eyePath(cx: number, cy: number, length: number, width: number, tilt: nu
   return points.join("") + "Z";
 }
 
-// Most attributes hold still between frames. Only touching the ones that moved keeps
-// the browser's style and layout work small when many avatars are on screen.
 const written = new WeakMap<Element, Map<string, string>>();
 function set(el: Element, name: string, value: string | number) {
   let cache = written.get(el);
@@ -235,7 +224,6 @@ export class Character {
     this.stateTime += dt;
     this.morph = Math.min(1, this.morph + dt * 3.2);
     const target = pose(this.state);
-    // blink is the one non-number; the typeof check skips it.
     for (const key of Object.keys(target) as NumberKey[]) if (typeof target[key] === "number") this.current[key] = approach(this.current[key], target[key], 13, dt);
     this.overlay.x = approach(this.overlay.x, FOLDS[this.state] ? 1 : 0, 10, dt);
     this.blinkIn -= dt;
@@ -339,7 +327,6 @@ export class Character {
         break;
       case "alerting": {
         const r = rib(0), kick = Math.abs(wave(t, 1.6)) * 6;
-        // The tiny lean keeps the stroke's box wide enough for a gradient to paint.
         set(r, "d", `M${fixed(CENTER - 1)} ${fixed(CENTER - 88 - kick)}L${fixed(CENTER + 1)} ${fixed(CENTER + 18 - kick)}`);
         set(r, "stroke-width", "28"); set(r, "opacity", fixed(fold));
         break;

@@ -101,7 +101,6 @@ test('all Executor gateway routes require app authentication before reaching ups
     const response = await app.request(route, method, body, false);
     assert.deepEqual(response, { status: 401, body: { error: 'login required' } });
   }
-  // The Executor client never requests `/`; local tools can probe any newly opened port.
   assert.deepEqual(upstream.state.requests.filter((row) => row.path !== '/'), []);
   const status = await app.request('/api/executor');
   assert.equal(status.status, 200); assert.equal(status.body.connections[0].status, 'needs-connection');

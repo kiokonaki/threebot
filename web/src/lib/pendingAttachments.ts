@@ -9,11 +9,6 @@ function release(attachment: Attachment) {
   if (attachment.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(attachment.previewUrl);
 }
 
-/**
- * The files a composer has chosen but not sent: upload them to T3, show them while they upload and
- * let the user take one back out. A draft may start with attachments that survived a reload, which
- * are already uploaded and only carry their metadata.
- */
 export function usePendingAttachments(initial: Attachment[] = []) {
   const [items, setItems] = useState<PendingAttachment[]>(() => initial.map((attachment) => ({ state: "ready" as const, attachment })));
   const current = useRef(items);
@@ -49,7 +44,6 @@ export function usePendingAttachments(initial: Attachment[] = []) {
       id: uuid(), name: file.name, mimeType: file.type || "application/octet-stream", sizeBytes: file.size,
       previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
     } satisfies Attachment }));
-    // Reserve the whole selection before awaiting, so a slow upload cannot be overtaken by a removal.
     update([...current.current, ...selected.map(({ attachment }): PendingAttachment => ({ state: "uploading", attachment }))]);
     for (const { file, attachment } of selected) {
       if (!isPending(attachment.id)) continue;

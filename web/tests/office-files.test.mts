@@ -12,7 +12,6 @@ import { buildOnce, domWindow, entryChunk } from "./support.mts";
 import { OFFICE_LIMITS, dateFormat, formatSerialDate, parseDocx, parseXlsx } from "../src/lib/office.ts";
 import { workspaceFileKind } from "../src/lib/workspaceLinks.ts";
 
-// The parser runs on real zips built here with fflate and on jsdom's XML DOMParser (namespace-aware, like browsers').
 globalThis.DOMParser = new JSDOM("").window.DOMParser;
 
 const S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -180,7 +179,6 @@ test("unprefixed WordprocessingML without styles or numbering still finds headin
   assert.deepEqual((await parseDocx(bytes)).blocks, [p([{ text: "Plain" }], { heading: 3 }), p([{ text: "Item" }], { list: { level: 0, ordered: false } }), p([{ text: "Not a list" }])]);
 });
 
-/** Rewrite central-directory records, the sizes and names unzip trusts before inflating. */
 function patchCentral(bytes: Uint8Array, change: (entry: { name: string; setSize: (size: number) => void; setName: (name: string) => void }) => void) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = bytes.length - 22;
@@ -203,7 +201,6 @@ test("refuses zip bombs, duplicate and backslash names, OLE and other non-zip by
   await refused(patchCentral(xlsx({ sheet1, extra: { "xl/dupe-b.xml": "<b/>", "xl/dupe-a.xml": "<a/>" } }), (entry) => { if (entry.name === "xl/dupe-b.xml") entry.setName("xl/dupe-a.xml"); }), /same name/);
   await refused(xlsx({ sheet1, extra: { "xl/DUPE.xml": "<a/>", "xl/dupe.xml": "<b/>" } }), /same name/);
   await refused(xlsx({ sheet1, extra: { "xl\\evil.xml": "<a/>" } }), /backslash/);
-  // A part that declares a few bytes but inflates far past them stops at its declared size instead of inflating the rest.
   await refused(patchCentral(xlsx({ sheet1: sheet1 + " ".repeat(8 * 1024 * 1024) }), (entry) => { if (entry.name === "xl/worksheets/sheet1.xml") entry.setSize(sheet1.length); }), /unpacks to more than its declared size/);
   const notOffice = /isn't a readable \.xlsx file. It may be password-protected/;
   await refused(Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, ...new Uint8Array(4096)]), notOffice);
@@ -217,7 +214,6 @@ test("refuses zip bombs, duplicate and backslash names, OLE and other non-zip by
   await refused(xlsx({ sheet1 }), /isn't a readable \.docx file/, parseDocx);
 });
 
-// The viewer itself, in React DOM: T3's signing RPC and the file fetch are the boundaries.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel { constructor() { super(); channels.push(this); } };
 const window = domWindow(new Window({ url: "https://office.test/chat", settings: { navigation: { disableChildFrameNavigation: true }, enableImageFileLoading: false } }));

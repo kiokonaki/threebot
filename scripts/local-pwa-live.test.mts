@@ -24,16 +24,13 @@ before(async () => {
 });
 after(async () => { if (root) await rm(root, { recursive: true, force: true }); });
 
-// What the fake gateway saw of each request or upgrade.
 type Captured = { url: string | undefined; headers: http.IncomingHttpHeaders };
-// `ws` comes from server/node_modules through require, untyped; this is the part of a socket used here.
 type FakeWs = { send(data: unknown): void; on(event: 'message', listener: (message: Buffer) => void): void };
 
 async function upstream() {
   let expected = TOKEN;
   const requests: Captured[] = [], upgrades: Captured[] = [], sockets = new Set<Socket>();
   const server = http.createServer(async (request, response) => {
-    // T3 Code probes / on every new local port; the proxy always sends the Access assertion.
     if (request.url !== '/' || request.headers['cf-access-jwt-assertion']) requests.push({ url: request.url, headers: { ...request.headers } });
     response.setHeader('Content-Type', 'application/json');
     response.setHeader('Cf-Access-Jwt-Assertion', expected);

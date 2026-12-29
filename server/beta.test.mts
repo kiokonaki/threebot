@@ -32,7 +32,6 @@ test("an existing install with a non-empty board keeps it on", async () => {
   assert.equal(await boardHasItems(file), true);
   const settled = await settleBetaDefaults({ userName: "Sam", theme: "dark" }, { projectsFile: file });
   assert.deepEqual(settled, { userName: "Sam", theme: "dark", beta: { projects: true, settleBotThreads: false } });
-  // A damaged board is not hidden.
   await writeFile(file, "{ not json");
   assert.equal(await boardHasItems(file), true);
   await done();
@@ -71,7 +70,6 @@ type FakeResponse = {
 };
 type FakeRequest = { method: string; headers: IncomingHttpHeaders; body: unknown; on(): void };
 function fakeResponse() {
-  // The methods are added just below.
   const res = { status: 0, chunks: [] as string[], ended: false } as FakeResponse;
   res.writeHead = (status) => { res.status = status; };
   res.write = (chunk) => { res.chunks.push(String(chunk)); return true; };

@@ -8,7 +8,6 @@ import { registerBackGuard } from "../lib/backGuard";
 import { INSTRUCTIONS_EXAMPLE, instructionsApi, type InstructionFile } from "../lib/instructions";
 import type { Bot } from "../lib/types";
 
-// While no one is editing, the tab picks up the Bot's own edits on this beat.
 const REFRESH_MS = 5_000;
 
 const formatBytes = (bytes: number) => bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
@@ -18,18 +17,15 @@ const words = (text: string) => {
   return trimmed ? trimmed.split(/\s+/u).length : 0;
 };
 
-/** Details › Instructions: the owner's part of AGENTS.md, as Markdown that both of you edit. */
 export function InstructionsTab({ bot }: { bot: Bot }) {
   const [file, setFile] = useState<InstructionFile | null>(null);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(editing);
   editingRef.current = editing;
-  // A reply for a Bot that is no longer shown must not land under the one that is.
   const shownSlug = useRef(bot.slug);
   shownSlug.current = bot.slug;
   const requestId = useRef(0);
-  // A slow poll must not overwrite the file the save just reloaded.
   const loadId = useRef(0);
   const [draft, setDraft] = useState("");
   const [base, setBase] = useState("");
@@ -101,7 +97,6 @@ export function InstructionsTab({ bot }: { bot: Bot }) {
   };
   requestCloseRef.current = requestClose;
 
-  // Browser/Android Back closes this surface before it pops the Details sheet underneath.
   useEffect(() => {
     if (!editing) return;
     return registerBackGuard(() => {

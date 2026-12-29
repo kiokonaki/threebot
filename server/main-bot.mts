@@ -2,32 +2,23 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { ADOPTED_DATA, readAdopted, type AdoptedBot } from "./adopted-bots.mts";
 
-/** A Bot as the app sees it: its `.bot/bot.json`, with defaults filled in, plus where its folder is. */
 export interface Bot {
   slug: string; workspaceRoot: string; name: string; label: string; shape: string; color: string;
   section: string | null; pinned: boolean; hidden: boolean; primary: boolean; notifications: boolean;
   projectId: string | null; mainThreadId: string | null; createdAt: string; updatedAt?: string;
-  /** Made from an existing T3 project: it lives in that project's folder, with its own things in `.bot/`. */
   adopted: boolean;
-  /** The machine the Bot's folder is on ("local": this one). */
   environmentId: string;
-  /** Where its memory/ and library/ are: the folder itself, or `<folder>/.bot` for an adopted Bot. */
   dataDir: string;
-  /** How Executor answers app approval prompts for this Bot; absent keeps the configured URL's default. */
   executorApproval?: 'ask' | 'automatic';
-  // Whatever else the Bot or the app keeps in bot.json (model, brief, avatarImage, ...).
   [key: string]: unknown;
 }
-/** Fields a caller asks to change. It comes from request bodies and provisioning, so nothing is assumed. */
 export type BotPatch = { [key: string]: unknown };
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
-/** Fields the registry works out from where the Bot lives; never written to bot.json. */
 const DERIVED = ["slug", "workspaceRoot", "adopted", "environmentId", "dataDir"] as const;
 const withoutDerived = (value: { [key: string]: unknown }) => Object.fromEntries(Object.entries(value).filter(([key]) => !(DERIVED as readonly string[]).includes(key)));
 const failure = (message: string, status = 409) => Object.assign(new Error(message), { status });
 
-// The parsed file is whatever JSON is on disk; callers check the fields they use.
 async function readJson<T>(file: string, fallback: T): Promise<any> {
   try { return JSON.parse(await fs.readFile(file, "utf8")); }
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return fallback; throw error; }
@@ -39,7 +30,6 @@ async function writeJson(file: string, value: unknown) {
   await fs.rename(`${file}.tmp`, file);
 }
 
-/** One writer owns the selection and its compatibility flags, including provisioning writes. */
 export function createMainBotRegistry({ botsRoot, onBotChanged = async () => {} }: { botsRoot: string; onBotChanged?: (bot: Bot) => Promise<unknown> }) {
   const selectionFile = path.join(botsRoot, ".botapp", "main-bot.json");
   let pending: Promise<unknown> = Promise.resolve();
@@ -48,7 +38,6 @@ export function createMainBotRegistry({ botsRoot, onBotChanged = async () => {} 
     pending = result.catch(() => {});
     return result;
   }
-  // Adopted Bots by slug, as of the last load. Every operation loads first, so this is current.
   let adopted = new Map<string, AdoptedBot>();
   function directory(slug: unknown): string {
     if (typeof slug !== "string" || !SLUG.test(slug)) throw failure("bad slug", 400);
@@ -78,7 +67,6 @@ export function createMainBotRegistry({ botsRoot, onBotChanged = async () => {} 
     };
     for (const entry of entries) {
       if (!entry.isDirectory() || !SLUG.test(entry.name)) continue;
-      // An adopted Bot owns its slug; a BOTS_ROOT folder with the same name waits until it's renamed.
       if (adopted.has(entry.name)) continue;
       await add(entry.name, null);
     }
@@ -93,7 +81,6 @@ export function createMainBotRegistry({ botsRoot, onBotChanged = async () => {} 
   async function reconcile() {
     const bots = await loadBots();
     const selection = await readJson(selectionFile, null);
-    // A persisted choice outranks every legacy/self-written primary flag.
     const visible = bots.filter((bot) => !bot.hidden);
     const main = bots.find((bot) => bot.slug === selection?.slug)
       ?? (selection === null ? visible.find((bot) => bot.primary) : null)
@@ -118,7 +105,6 @@ export function createMainBotRegistry({ botsRoot, onBotChanged = async () => {} 
     const bots = await reconcile();
     const target = bots.find((bot) => bot.slug === slug);
     if (!target) throw failure("Bot not found", 404);
-    // Commit the authority first. A restart repairs flags if interrupted afterward.
     await writeJson(selectionFile, { slug });
     if (target.hidden) {
       target.hidden = false;
@@ -152,7 +138,6 @@ export function createMainBotRegistry({ botsRoot, onBotChanged = async () => {} 
       if (requestedMain === true) next.hidden = false;
       await persistMetadata(next);
       const updated = requestedMain === true ? await choose(slug) : await reconcile();
-      // Just written, so the reload has it.
       const saved = updated.find((bot) => bot.slug === slug)!;
       await onBotChanged(saved);
       return saved;
@@ -162,7 +147,6 @@ export function createMainBotRegistry({ botsRoot, onBotChanged = async () => {} 
       const bots = await reconcile();
       const current = bots.find((bot) => bot.slug === slug);
       if (!current) throw failure("Bot not found", 404);
-      // Its folder is the user's project: it is never moved to the trash.
       if (current.adopted) throw failure("This Bot was made from a project. Turn it back into a plain project instead.");
       if (current.primary && bots.length > 1) throw failure("Choose another main Bot before deleting this Bot.");
       const trash = path.join(botsRoot, ".botapp", "trash");
@@ -170,10 +154,6 @@ export function createMainBotRegistry({ botsRoot, onBotChanged = async () => {} 
       await fs.rename(directory(slug), path.join(trash, `${slug}-${Date.now()}`));
       return reconcile();
     }),
-    /**
-     * Turns an adopted Bot back into a plain project: `undo` takes its files away and unregisters it,
-     * while no other change to the Bots can run.
-     */
     release: (slug: string, undo: (bot: Bot) => Promise<unknown>) => exclusive(async () => {
       directory(slug);
       const bots = await reconcile();

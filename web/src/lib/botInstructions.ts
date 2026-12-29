@@ -1,13 +1,7 @@
-/** Keep in sync with `INSTRUCTION_LIMITS.customChars` in server/instructions.mts. */
 export const BOT_INSTRUCTIONS_MAX = 12_000;
 
-/** The optional details the Create New Bot dialog asks for, in the owner's words. */
 export type NewBotDetails = { does?: string; doesNot?: string; style?: string };
 
-/**
- * Turns the dialog's three short answers into the owner's part of AGENTS.md.
- * The one-line role is not duplicated here: it already reaches the Bot as its label.
- */
 export function composeBotInstructions(details: NewBotDetails): string {
   const sections: [string, string][] = [
     ["What this Bot does", details.does?.trim() ?? ""],

@@ -9,7 +9,6 @@ import { Window } from "happy-dom";
 import { buildOnce, domWindow, entryChunk } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// Real React DOM and the real Instructions tab; only HTTP is mocked.
 const channels: MessageChannel[] = [];
 globalThis.MessageChannel = class extends MessageChannel { constructor() { super(); channels.push(this); } };
 const window = domWindow(new Window({ url: "http://instructions-tab.test" }));

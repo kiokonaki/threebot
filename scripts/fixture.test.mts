@@ -16,8 +16,6 @@ import { APPROVAL_OPTIONS, DUMMY_SECRET, INITIAL_ANSWER, INTERACTION_IDS, fixtur
 import { T3Client } from '../server/t3rpc.mts';
 import { EXECUTOR_FIXTURE_IDS, EXECUTOR_FIXTURE_TOKEN } from './fixture-executor.mts';
 
-// Projections, inspection bodies, bundles and RPC results are untyped JSON from the fixture
-// servers and the real gateway; the assertions below check their shape.
 type Json = any;
 
 test('real built frontend and gateway persist selection/settings, proxy fixture RPC, reset and clean up', { timeout: 30000 }, async () => {
@@ -49,14 +47,12 @@ test('the landing page is served by itself and shares nothing with the app', { t
       assert.match(html, /<title>Threebot:/);
       assert.doesNotMatch(html, /\/assets\//, 'public page must not load the app bundle');
     }
-    // The page's own pictures and font are public too; nothing else under the path is.
     const image = await fetch(fixture.url + '/welcome/img/ball.webp');
     assert.equal(image.status, 200);
     assert.equal(image.headers.get('content-type'), 'image/webp');
     const font = await fetch(fixture.url + '/welcome/fonts/rubik.woff2');
     assert.equal(font.status, 200);
     assert.equal(font.headers.get('content-type'), 'font/woff2');
-    // Cloudflare leaves this whole path public, so nothing from the app may answer under it.
     for (const route of ['/welcome/img/gone.webp', '/welcome/fonts/gone.woff2', '/welcome/anything', '/welcome/..%2findex.html', '/welcome/..%2Fsw.js', '/welcome/..%5cindex.html', '/welcome/..%2fapi/bots', '/welcome/%2e%2e%2fassets/x.js', '/welcome%2f..%2findex.html', '/welcome/img/..%2f..%2findex.html', '/welcome/img/%2e%2e/index.html', '/welcome/img/../index.html', '/welcome/fonts/x/y.woff2']) {
       const response = await fetch(fixture.url + route);
       assert.equal(response.status, 404, route);
@@ -178,14 +174,11 @@ test('foreground CLI restarts/resets on command and SIGTERM removes only its own
     const exited = once(child, 'exit');
     child.kill('SIGTERM');
     const [code] = await exited;
-    // Windows ends a child through TerminateProcess, so no SIGTERM handler runs and the fixture is
-    // left behind; the restart/reset above is what this platform can prove.
     if (process.platform !== 'win32') {
       assert.equal(code, 0, output);
       await assert.rejects(access(fixtureRoot), { code: 'ENOENT' });
       await assert.rejects(fetch(url, { signal: AbortSignal.timeout(1000) }));
     } else {
-      // TerminateProcess means no shutdown handler and no exit code, only the signal.
       assert.equal(child.signalCode, 'SIGTERM');
     }
   } finally {
@@ -317,7 +310,6 @@ test('interactions use exact paired messages and runtime cards through the real 
     for (const status of ['saved', 'declined', 'cancelled']) assert.equal(item(gamma, `fixture-secret-${status}`).secretStatus, status);
     assert.ok((await inspect()).targets.every(({ attempts, accepted }: Json) => attempts === 0 && accepted === 0), 'seed and subscriptions do not submit anything');
 
-    // Exercise the same real transcript/exchange functions used by the frontend.
     const requireWeb = createRequire(new URL('../web/package.json', import.meta.url));
     const { build } = await import(pathToFileURL(requireWeb.resolve('vite')).href);
     const bundle = await build({ configFile: false, logLevel: 'silent', build: {
@@ -662,12 +654,10 @@ test('Library fixture supplies real signed resources and rejects missing files a
       } else assert.match(bytes.toString(), name === 'notes.txt' ? /Generic/ : /name,value/);
       assert.equal((await fetch(url.replace('fixture%2Bread%2F', 'wrong'))).status, 403);
     }
-    // The PDF sample the file viewer draws with pdf.js.
     const pdf = await bounded(rpc.call('assets.createUrl', { resource: { _tag: 'workspace-file', threadId: bot.mainThreadId, path: 'library/report.pdf' } }));
     const pdfResponse = await fetch(fixture.url + '/t3' + pdf.relativeUrl);
     assert.equal(pdfResponse.headers.get('content-type'), 'application/pdf');
     assert.match(Buffer.from(await pdfResponse.arrayBuffer()).toString('latin1'), /^%PDF-1\.4[\s\S]*\/Count 2[\s\S]*%%EOF\n$/);
-    // The Office samples: T3 only signs them for download, which is the route the viewer reads them through.
     for (const [name, mime, part] of [['budget.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xl/workbook.xml'], ['memo.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'word/document.xml']]) {
       const resource = { threadId: bot.mainThreadId, path: 'library/' + name };
       await assert.rejects(bounded(rpc.call('assets.createUrl', { resource: { ...resource, _tag: 'workspace-file' } })), /Only browser documents and images/);
@@ -678,7 +668,6 @@ test('Library fixture supplies real signed resources and rejects missing files a
       assert.equal(bytes.toString('latin1', 0, 4), 'PK\x03\x04');
       for (const entry of ['[Content_Types].xml', '_rels/.rels', part]) assert.ok(bytes.includes(entry), entry);
     }
-    // The chat image sample: a Bot-posted workspace image the image viewer opens.
     const bars = await bounded(rpc.call('assets.createUrl', { resource: { _tag: 'workspace-file', threadId: bot.mainThreadId, path: 'library/bars.svg' } }));
     assert.equal((await fetch(fixture.url + '/t3' + bars.relativeUrl)).headers.get('content-type'), 'image/svg+xml');
     assert.equal((await fetch(fixture.url + '/t3/fixture/library/missing.html')).status, 404);
@@ -802,7 +791,6 @@ test('latest-t3 transcribes dictation audio carried by the real gateway', { time
     const voice = (path: string, init: RequestInit = {}) => fetch(fixture.url + '/t3/api/voice/' + path, { ...init, headers: { origin: fixture.url, 'content-type': 'application/octet-stream', ...(init.headers as Record<string, string>) } });
     const status = await (await voice('status')).json();
     assert.equal(status.supported, true); assert.equal(status.state, 'ready'); assert.deepEqual(status.languages, ['en', 'es']);
-    // Two minutes of audio, larger than any JSON body the gateway itself accepts.
     const options = Buffer.from(JSON.stringify({ speechLanguage: 'es', speechTranslateToEnglish: false, speechCustomWords: [], speechRemoveFillerWords: true, speechSilenceFiltering: true }));
     const pcm = Buffer.from(new Float32Array(16000 * 120).fill(0.1).buffer);
     const head = Buffer.alloc(4); head.writeUInt32LE(options.length);
@@ -821,13 +809,11 @@ test('usage stats: off and unasked by default, with an exact preview from the re
     assert.deepEqual({ enabled: status.enabled, asked: status.asked, choice: status.choice, blockedBy: status.blockedBy, lastSentAt: status.lastSentAt }, { enabled: false, asked: false, choice: null, blockedBy: null, lastSentAt: null });
     const preview = (await fixture.request('/api/telemetry/preview')).body;
     assert.equal(preview.installId, status.installId);
-    // The basic fixture's fake T3 reports no version and no provider turns, like T3 Code before 0.1.5: no token section.
     assert.deepEqual({ ...preview, installId: 'x', threebot: 'x', node: 'x', os: 'x', arch: 'x' }, { schema: 1, installId: 'x', threebot: 'x', t3code: null, node: 'x', os: 'x', arch: 'x', bots: '2-5', routines: '0', features: { projects: false, autoUpdate: false, freshSessionRoutines: false } });
     assert.equal((await fixture.request('/api/telemetry', 'PUT', { enabled: 'yes' })).status, 400);
     assert.equal((await fixture.request('/api/telemetry', 'PUT', { enabled: true })).body.enabled, true);
     const reset = (await fixture.request('/api/telemetry/reset-id', 'POST', {})).body;
     assert.notEqual(reset.installId, status.installId);
-    // Saved across restarts.
     await fixture.restart();
     assert.deepEqual([(await fixture.request('/api/telemetry')).body.enabled, (await fixture.request('/api/telemetry')).body.installId], [true, reset.installId]);
   } finally { await fixture.close(); }
@@ -840,9 +826,7 @@ test('usage stats count Bot token usage per model from T3 provider turns (latest
     assert.equal(preview.t3code, '0.1.8-nightly.20261106.4275');
     assert.equal(preview.routines, '2-5');
     assert.deepEqual(preview.tokens, {
-      // Two turns in Alpha's main thread and one in its child, with the models T3 reported.
       'fixture-opus': { turns: 3, inputTokens: 15400, cachedInputTokens: 11500, cacheCreationTokens: 500, outputTokens: 1040 },
-      // Beta's turn names no model, so its run's selected model is used.
       'fixture-idle': { turns: 1, inputTokens: 500, cachedInputTokens: 0, cacheCreationTokens: 0, outputTokens: 50 },
     });
     assert.doesNotMatch(JSON.stringify(preview), /Alpha|Beta|Gamma|Generic|thread-|project-|\/bots\//);
@@ -852,8 +836,6 @@ test('usage stats count Bot token usage per model from T3 provider turns (latest
 test('Settings › Usage routes count Bot turns into a 0600 ledger of numbers, and never send transcript paths (latest-t3)', { timeout: 30000 }, async () => {
   const fixture = await createFixture({ scenario: 'latest-t3' });
   try {
-    // Both routes take GET only and only 7 or 30 days. (The login gate in front of every /api route is
-    // covered where a password is set; this fixture runs the open dev setup.)
     for (const route of ['/api/usage/bots?days=7', '/api/usage/accounts?days=7']) assert.equal((await fixture.request(route, 'POST', {})).status, 405, `${route} POST`);
     assert.equal((await fixture.request('/api/usage/bots?days=9')).status, 400);
     assert.equal((await fetch(fixture.url + '/api/usage/bots?days=7')).headers.get('cache-control'), 'no-store');
@@ -861,10 +843,8 @@ test('Settings › Usage routes count Bot turns into a 0600 ledger of numbers, a
     assert.equal(bots.status, 200);
     assert.equal(bots.body.days.length, 7);
     const byBot = (slug: string) => bots.body.rows.filter((row: Json) => row.bot === slug);
-    // Alpha's main thread (two turns) and its child (one) count for Alpha; Beta's turn uses its run's model.
     assert.deepEqual(byBot('alpha').map((row: Json) => [row.model, row.turns, row.input, row.cached, row.cacheWrite, row.output]), [['fixture-opus', 3, 3400, 11500, 500, 1040]]);
     assert.deepEqual(byBot('beta').map((row: Json) => [row.model, row.turns, row.output]), [['fixture-idle', 1, 50]]);
-    // Read again: the same turns replace their entries rather than counting twice.
     assert.deepEqual((await fixture.request('/api/usage/bots?days=30')).body.rows.filter((row: Json) => row.bot === 'alpha').map((row: Json) => row.turns), [3]);
     const ledgerFile = path.join(fixture.root, 'bots', '.botapp', 'usage', 'ledger.json');
     const ledger = await readFile(ledgerFile, 'utf8');
@@ -909,7 +889,6 @@ test('a T3 project in a git repo becomes a Bot in place, keeps git status clean,
     assert.equal(adopted.body.mainThreadId, 'thread-app-1', 'the picked thread, history included, is the main conversation');
     assert.equal(adopted.body.environmentId, 'local');
 
-    // Instructions in the files each provider reads, the repo's own files untouched, git clean.
     const claudeLocal = await read('CLAUDE.local.md');
     assert.match(claudeLocal, /You are \*\*App Keeper\*\*/);
     assert.match(claudeLocal, /`\.bot\/memory\/MEMORY\.md`/);
@@ -930,7 +909,6 @@ test('a T3 project in a git repo becomes a Bot in place, keeps git status clean,
     const registry = JSON.parse(await readFile(path.join(fixture.root, 'bots', '.botapp', 'adopted.json'), 'utf8'));
     assert.deepEqual(registry.bots.map((b: Json) => [b.slug, b.path, b.environmentId, b.projectId]), [['app-keeper', repo, 'local', 'project-app']]);
 
-    // Discovery, memory and the T3 project, which keeps its own name.
     const bot = (await fixture.request('/api/bots')).body.bots.find((b: Json) => b.slug === 'app-keeper');
     assert.equal(bot.workspaceRoot, repo);
     const memory = await fixture.request('/api/memory?slug=app-keeper');
@@ -941,7 +919,6 @@ test('a T3 project in a git repo becomes a Bot in place, keeps git status clean,
     for (let i = 0; i < 50 && !(await read('CLAUDE.local.md')).includes('ships on Fridays'); i++) await new Promise((r) => setTimeout(r, 200));
     assert.match(await read('CLAUDE.local.md'), /ships on Fridays/, 'memory reaches the instructions');
     assert.match(await read('AGENTS.override.md'), /ships on Fridays/);
-    // Standing instructions: kept in .bot/, copied into both managed blocks right away, repo untouched.
     const instructions = await fixture.request('/api/instructions?slug=app-keeper');
     assert.equal(instructions.status, 200, JSON.stringify(instructions.body));
     assert.equal(instructions.body.path, '.bot/INSTRUCTIONS.md');
@@ -962,7 +939,6 @@ test('a T3 project in a git repo becomes a Bot in place, keeps git status clean,
     assert.equal((await fixture.request('/api/bots/adopt', 'POST', { projectId: 'project-app', name: 'Again' })).status, 409);
     assert.equal((await fixture.request('/api/bots/app-keeper', 'DELETE')).status, 409, 'deleting never trashes the project');
 
-    // Turn back into a plain project.
     const released = await fixture.request('/api/bots/app-keeper/release', 'POST', {});
     assert.equal(released.status, 200, JSON.stringify(released.body));
     assert.ok(!released.body.bots.some((b: Json) => b.slug === 'app-keeper'));
@@ -981,7 +957,6 @@ test('a T3 project in a git repo becomes a Bot in place, keeps git status clean,
     assert.equal(projectsAfter.find((p: Json) => p.id === 'project-app').title, 'Sample App', 'the T3 project stays');
     assert.ok(!(await readFile(path.join(fixture.root, 'codex', 'config.toml'), 'utf8').catch(() => '')).includes(repo), 'Codex trust adoption added is taken back');
 
-    // Again, with a new main conversation instead of an existing thread.
     const fresh = await fixture.request('/api/bots/adopt', 'POST', { projectId: 'project-app', threadId: null, name: 'App Keeper', shape: 'sphere', color: 'teal' });
     assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
     assert.ok(fresh.body.mainThreadId && !['thread-app-1', 'thread-app-2'].includes(fresh.body.mainThreadId), 'a new main thread');
@@ -1011,19 +986,16 @@ test('linked machines: discovered from T3, remote threads read and messaged in t
   const alphaMessages = async () => (await bounded(rpc!.call('orchestration.getThreadProjection', { threadId: 'thread-alpha' }))).turnItems.filter((item: Json) => item.type === 'user_message' && item.text.startsWith('From Threebot:')).map((item: Json) => item.text);
   try {
     rpc = new T3Client({ baseUrl: `http://127.0.0.1:${fixture.t3Port}`, token: 'fixture-only' }); await bounded(rpc.connect());
-    // Discovery through the local T3, no routes file: this machine first, the linked one with its versions.
     const { machines, linksSupported } = (await fixture.request('/api/machines?fresh=1')).body;
     assert.equal(linksSupported, true);
     assert.deepEqual(machines.map((m: Json) => [m.environmentId, m.local, m.status, m.route]), [['fixture-only', true, 'online', 'local'], ['fixture-peer', false, 'online', 'linked']]);
     assert.equal(machines[1].t3Version, 'fixture');
     assert.equal(machines[1].laptop, true);
-    // Remote threads open inside the app, and read and send through T3's forwarded tools.
     const link = await fetch(fixture.url + '/api/thread-link?environmentId=fixture-peer&threadId=remote-1', { redirect: 'manual' });
     assert.equal(link.headers.get('location'), '/?environment=fixture-peer&thread=remote-1');
     const read = (await fixture.request('/api/machines/fixture-peer/threads/remote-1')).body.read;
     assert.equal(read.thread.title, 'Remote sample work');
     assert.deepEqual(read.items.map((item: Json) => item.text), ['Fix the generic sample', 'Working on the **generic sample**.']);
-    // A thread opens at its newest messages: newer T3 reads backward within its size budget; older ones (lenient or strict) read forward.
     const longRead = async () => (await fixture.request('/api/machines/fixture-peer/threads/remote-long')).body.read.items.map((item: Json) => item.text);
     const allSteps = Array.from({ length: 8 }, (_, i) => `Step ${i + 1}`);
     assert.deepEqual(await longRead(), allSteps);
@@ -1036,7 +1008,6 @@ test('linked machines: discovered from T3, remote threads read and messaged in t
     assert.equal((await fixture.request('/api/machines/fixture-peer/threads/remote-1/messages', 'POST', { text: 'A generic follow-up' })).status, 200);
     assert.equal(links[0].threads[0].messages.at(-1)!.text, 'A generic follow-up');
     assert.equal((await fixture.request('/api/machines/elsewhere/threads/remote-1')).status, 404);
-    // The machine goes quiet with the Bot's task running there: one message to Alpha, then one when it's back.
     links[0].status = 'unreachable';
     await until('the offline alert', async () => (await alphaMessages()).length === 1);
     const [alert] = await alphaMessages();
@@ -1048,14 +1019,12 @@ test('linked machines: discovered from T3, remote threads read and messaged in t
     links[0].status = 'reachable';
     await until('the back-online message', async () => (await alphaMessages()).length === 2);
     assert.match((await alphaMessages())[1], /^From Threebot: Fixture laptop is back online/);
-    // Pairing swaps a code for a direct route: live T3 traffic and files then go straight to that machine.
     assert.equal((await fixture.request('/api/machines/fixture-peer/pair', 'POST', { code: 'WRONG' })).status, 502);
     assert.equal((await fixture.request('/api/machines/fixture-peer/pair', 'POST', { code: FIXTURE_PAIRING_CODE })).status, 200);
     assert.equal((await fixture.request('/api/machines?fresh=1')).body.machines[1].route, 'direct');
     assert.equal((await (await fetch(fixture.url + '/t3/environments/fixture-peer/.well-known/t3/environment')).json()).environmentId, 'fixture-peer');
     const asset = await fetch(fixture.url + '/t3/environments/fixture-peer/fixture/attachments/sample-image');
     assert.equal(asset.headers.get('content-type'), 'image/svg+xml');
-    // Where coding work runs reaches every Bot's instructions.
     assert.equal((await fixture.request('/api/settings', 'PUT', { codingWork: { preferred: { environmentId: 'fixture-peer', label: 'Fixture laptop' }, fallback: { environmentId: 'local', label: 'This machine' } } })).status, 200);
     const agents = await readFile(path.join(fixture.root, 'bots/alpha/AGENTS.md'), 'utf8');
     assert.match(agents, /## Where coding work runs\n- Coding work .* runs on \*\*Fixture laptop\*\* \(environmentId `fixture-peer`\)/);
@@ -1123,7 +1092,6 @@ test('a room launches one idle thread per member in its own project, with the Bo
     }
     assert.equal(turn.status, 'done', 'the addressed Bot answered');
     assert.deepEqual(turn.runs.map((run: Json) => [run.slug, run.status]), [['beta', 'replied']], 'only the Bot that was named answers');
-    // Start over keeps the threads and the next message to each member opens a fresh session.
     rpc = new T3Client({ baseUrl: fixture.url + '/t3', token: 'fixture-only' });
     await bounded(rpc.connect());
     const reset = await fixture.request(`/api/rooms/${room.id}/reset`, 'POST', {});
@@ -1214,16 +1182,13 @@ test('chats can give permissions: the gateway keeps the block in each provider\'
   const codex = path.join(fixture.root, 'codex', 'AGENTS.md');
   const claude = path.join(fixture.root, 'home', '.claude', 'CLAUDE.md');
   try {
-    // On by default, written at startup, where the fixture's T3 providers read them (CODEX_HOME, HOME/.claude).
     assert.equal((await fixture.request('/api/settings')).body.chatPermissions, true);
     for (const file of [codex, claude]) assert.match(await readFile(file, 'utf8'), /threebot:chat-permissions start[\s\S]*carry the user's permission[\s\S]*threebot:chat-permissions end/);
     assert.equal((await fixture.request('/api/settings', 'PUT', { chatPermissions: 'yes' })).status, 400);
-    // Off removes the block; a file holding only the block goes away, the user's own text stays.
     await writeFile(claude, `# Mine\n\n${await readFile(claude, 'utf8')}`);
     assert.equal((await fixture.request('/api/settings', 'PUT', { chatPermissions: false })).body.chatPermissions, false);
     assert.equal(existsSync(codex), false);
     assert.equal(await readFile(claude, 'utf8'), '# Mine\n');
-    // Stays off across a restart, and on again puts it back once.
     await fixture.restart();
     assert.equal(existsSync(codex), false);
     await fixture.request('/api/settings', 'PUT', { chatPermissions: true });

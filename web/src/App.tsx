@@ -34,7 +34,6 @@ function useTheme() {
     const apply = () => {
       const dark = isDarkMode(theme, mq.matches);
       document.documentElement.classList.toggle("dark", dark);
-      // AMOLED has no light face; a light mode with it falls back to our own light palette.
       document.documentElement.dataset.palette = !dark && palette === "amoled" ? "midnight" : palette;
       document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg-app").trim() || "#000000");
     };
@@ -85,8 +84,8 @@ export default function App() {
   if (auth === "password") return <Login />;
   return (
     <ErrorBoundary>
-      {/* Mounted from the first paint and filled on transitions only: a live region added with its
-          text is skipped by screen readers, and the first paint is not an event worth announcing. */}
+      {
+}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
       <Shell />
     </ErrorBoundary>
@@ -130,10 +129,8 @@ function Shell() {
   const sidebarCompact = useApp((s) => s.sidebarCompact);
   const selectedThreadId = useApp((s) => s.selectedThreadId);
   const settings = useApp((s) => s.settings);
-  // A thread on a machine Threebot reaches only through T3's link reads over the gateway.
   const remoteLinked = useApp((s) => { const route = machineOf(s.selectedThreadId, s.machines)?.route; return route === "linked" || route === "none"; });
   const projectsOn = useProjectsOn();
-  // Settings → Beta → Projects board off: the page (and links to it) lead home instead.
   const page = useApp((s) => (s.page === "projects" && !projectsOn ? null : s.page));
   const selectedRoom = useApp((s) => s.selectedRoom);
   const bot = selected ? bots[selected] ?? historicalBots[selected] : undefined;
@@ -194,8 +191,6 @@ function useNavigationHistory(narrow: boolean) {
     const onPop = (event: PopStateEvent) => {
       const route = readNavigation(event.state);
       if (!route) return;
-      // An editor or confirmation opened inside a route can pin it: Back asks that surface to
-      // close (or to keep an unsaved draft) instead of popping the screen underneath it.
       if (runBackGuard()) {
         const next = navigationFor(useApp.getState(), narrowRef.current);
         history.pushState(next, "", navigationUrl(next, location.pathname));
@@ -379,7 +374,6 @@ function Login() {
 }
 
 function AccessLogin() {
-  // The installed worker answers normal navigations from its cache, so only /login reaches Cloudflare.
   return <div className="grid h-full place-items-center bg-app"><div className="flex w-full max-w-[340px] flex-col items-center px-5 text-center">
     <Avatar shape="sphere" color="black" size={64} state="sleeping" />
     <h1 className="mt-5 text-[22px] font-medium">Threebot</h1>

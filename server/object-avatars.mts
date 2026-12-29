@@ -1,6 +1,3 @@
-// Object looks for Bots, from Open Bot Avatar: an SVG silhouette plus eyes. `shape` is
-// `object:<id>`, naming a gallery object or the Bot's own `avatarDefinition`. Definitions can be
-// written by agents and reach innerHTML in the renderer, so nothing is used until it validates.
 import { readFileSync } from "node:fs";
 import { contrast } from "./avatar-color.mts";
 import { renderAvatarSvg, validateAvatar, type AvatarDefinition } from "open-bot-avatar";
@@ -19,10 +16,8 @@ export function objectDefinition(bot: { shape?: unknown; avatarDefinition?: unkn
   return own?.ok && own.value.id === id ? own.value : null;
 }
 
-// Either `patch` itself (no look fields), or a copy with a validated or cleared definition.
 type ObjectAvatarPatch<T> = T & { shape?: unknown; avatarDefinition?: AvatarDefinition | null };
 
-/** Stores only a validated definition, and keeps `shape` pointing at it. */
 export function objectAvatarPatch<T extends { shape?: unknown; avatarDefinition?: unknown; [key: string]: unknown }>(patch: T): ObjectAvatarPatch<T> {
   if (patch.avatarDefinition) {
     const result = validateAvatar(patch.avatarDefinition);
@@ -33,7 +28,6 @@ export function objectAvatarPatch<T extends { shape?: unknown; avatarDefinition?
   return "shape" in patch || "avatarDefinition" in patch ? { ...patch, avatarDefinition: null } : patch as ObjectAvatarPatch<T>;
 }
 
-/** Painted eyes on an object: white or near-black, whichever contrasts more with the body. */
 export function objectEyeColor(hex: string) {
   return contrast("#ffffff", hex) > contrast("#151515", hex) ? "#ffffff" : "#151515";
 }

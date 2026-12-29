@@ -35,7 +35,6 @@ export function Library({ bot }: { bot: Bot }) {
   const items = useMemo(() => conversationLibrary(Object.values(data?.items ?? {}), { workspaceRoot: bot.workspaceRoot, threadId: bot.mainThreadId, libraryDir: botLibraryDir(bot) }), [data?.items, bot.workspaceRoot, bot.mainThreadId, bot.adopted]);
   const source = mergeLibraryEntries(items, files ?? []);
   const visible = filterLibraryEntries(source, filter);
-  // A tablist is one tab stop: arrow keys, Home and End move between the filters (as in Details).
   const onFilterKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = LIBRARY_FILTERS.length - 1;
     const next = event.key === "ArrowRight" ? (index === last ? 0 : index + 1) : event.key === "ArrowLeft" ? (index === 0 ? last : index - 1) : event.key === "Home" ? 0 : event.key === "End" ? last : null;

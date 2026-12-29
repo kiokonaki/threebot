@@ -5,13 +5,10 @@ export type LibraryEntry =
   | { kind: "link"; id: string; title: string; href: string; detail: string; at: string }
   | { kind: "media" | "file"; id: string; title: string; resource: LibraryResource; detail: string; at: string };
 
-/** `libraryDir` is the Library folder inside the workspace: `library`, or `.bot/library` for a Bot made from a project. */
 export type LibraryWorkspace = { workspaceRoot: string; threadId: string | null; libraryDir?: string };
 export const libraryDirOf = (workspace: { libraryDir?: string }) => workspace.libraryDir ?? "library";
-/** The workspace's Library folder for a Bot. */
 export const botLibraryDir = (bot: { adopted?: boolean }) => bot.adopted ? ".bot/library" : "library";
 
-/** Missing or invalid backend timestamps never acquire a fabricated age. */
 export function libraryAge(at: string, now = new Date()): string | null {
   const time = Date.parse(at);
   if (!Number.isFinite(time) || time > now.getTime()) return null;
@@ -45,7 +42,6 @@ export function conversationLibrary(items: TurnItem[], workspace?: LibraryWorksp
     const at = item.startedAt ?? item.updatedAt;
     if (typeof item.text === "string") {
       if (workspace) {
-        // Inline Markdown destinations and reference definitions, including file: URLs.
         for (const match of item.text.matchAll(/!?\[[^\]\n]*\]\(\s*(?:<([^>\n]+)>|((?:[^\s()]|\([^\s()]*\))+))(?:\s+["'][^\n]*?["'])?\s*\)|^\s*\[[^\]\n]+\]:\s*<?([^\s>]+)>?/gm)) {
           const path = workspaceLinkPath(match[1] ?? match[2] ?? match[3], workspace.workspaceRoot);
           const entry = path ? workspaceLibraryEntry(path, workspace, at) : null;
@@ -57,7 +53,7 @@ export function conversationLibrary(items: TurnItem[], workspace?: LibraryWorksp
         try {
           const url = new URL(href);
           entries.set(href, { kind: "link", id: href, href, title: `${url.host}${url.pathname === "/" ? "" : url.pathname}`, detail: url.host, at });
-        } catch { /* Only valid web links belong in the Library. */ }
+        } catch {  }
       }
     }
     const attachments: unknown = item.attachments;
@@ -73,7 +69,6 @@ export function conversationLibrary(items: TurnItem[], workspace?: LibraryWorksp
   return [...entries.values()].sort((a, b) => b.at.localeCompare(a.at));
 }
 
-/** Merge by canonical resource identity so a Markdown reference and file listing share a row. */
 export function mergeLibraryEntries(conversation: LibraryEntry[], workspace: LibraryEntry[]): LibraryEntry[] {
   return [...new Map([...workspace, ...conversation].map((entry) => [entry.id, entry])).values()].sort((a, b) => b.at.localeCompare(a.at));
 }
@@ -91,7 +86,6 @@ export function workspaceListingEntries(result: unknown, workspace: LibraryWorks
   for (const value of result.entries) {
     if (!value || typeof value !== "object" || !("path" in value) || typeof value.path !== "string" || !("kind" in value) || typeof value.kind !== "string") throw new Error("Couldn't load workspace files.");
     if (value.kind !== "file") continue;
-    // The listing API returns workspace-relative paths, not host filesystem paths.
     if (value.path.startsWith("/") || !value.path.startsWith(`${libraryDirOf(workspace)}/`)) throw new Error("Couldn't load workspace files.");
     const entry = workspaceLibraryEntry(value.path, workspace);
     if (!entry) throw new Error("Couldn't load workspace files.");

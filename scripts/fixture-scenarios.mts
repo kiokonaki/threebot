@@ -1,11 +1,5 @@
-// Scripted protocol fixtures, never an agent runner or a real T3 connection.
-// Shapes follow runtime-cards.test.mts, bot-messages.test.mts and the installed
-// T3 OrchestrationV2RuntimeRequest, ProviderApprovalDecision and
-// SecretRequestAnswerInput contracts.
 import { RICH_MESSAGES } from './fixture-rich-content.mts';
 
-// Loose shapes of the fake T3 records the fixtures build and mutate. Only the fields
-// the fixtures read are named; the rest pass through as plain JSON.
 export type FixtureModel = { instanceId: string; model: string };
 export type FixtureSample = { slug: string; name: string; shape: string; color: string; primary: boolean; pinned?: boolean; section?: string };
 export type FixtureOption = { label: string; value?: string; description?: string };
@@ -45,14 +39,11 @@ export type FixtureProject = {
   archivedAt?: string | null; faviconPath?: unknown; projectIcon?: unknown;
 };
 export type FixtureResponse = { error?: string; ok?: boolean; value?: unknown; tasks?: boolean };
-/** A scripted scenario's runtime-request handlers, as the fake T3 server calls them. */
 export interface FixtureInteractions {
   requests: Map<string, FixtureRequest[]>;
   inspect(): unknown;
-  // Fixture control body and RPC payloads are untyped JSON from the client.
   armFailure(body: any): boolean;
   respond(tag: string, payload: any, context?: { publish?: () => void }): FixtureResponse | null;
-  /** After a message lands in a thread (the avatars scenario answers drawing requests). */
   afterMessage?(thread: FixtureThread, text: string, publish: () => void): void;
   capabilities?: Record<string, boolean>;
 }
@@ -80,8 +71,6 @@ export function validateScenario(scenario: string) {
   if (!['basic', 'interactions', 'executor', 'library', 'landing', 'latest-t3', 'avatars', 'activity', 'adopt', 'release-notes', 'rooms'].includes(scenario)) throw new Error('Scenario must be basic, interactions, executor, library, landing, latest-t3, avatars, activity, adopt, release-notes or rooms.');
 }
 
-// A believable personal setup for product screenshots. Everything here is invented;
-// no provider runs and nothing can be sent or answered.
 export const LANDING_SAMPLES: FixtureSample[] = [
   { slug: 'morning', name: 'Morning', shape: 't3', color: 'purple', primary: true },
   { slug: 'money', name: 'Money', shape: 'clover', color: 'pink', primary: false, pinned: true },
@@ -189,8 +178,6 @@ export function seedInteractions({ threads, items, stamp }: { threads: FixtureTh
         { label: 'Second sample', description: 'Generic second sample', value: 'second-id' }] },
     { ...initialQuestion, id: 'detail', question: 'Review the generic detail' },
   ] });
-  // Asynchronous questions resume the provider through a synthetic message.
-  // The real transcript must fold that message into its answered question.
   targets.get(INTERACTION_IDS.multi)!.request!.responseCapability = { type: 'message' };
   for (const id of INTERACTION_IDS.approvals) addRequest(id, 'approval_request', {
     requestKind: 'command', title: `Generic approval: ${id.slice('fixture-approval-'.length)}`,
@@ -224,7 +211,6 @@ export function seedInteractions({ threads, items, stamp }: { threads: FixtureTh
   }] });
   targets.get(INTERACTION_IDS.layout)!.request!.responseCapability = { type: 'message' };
 
-  // Dedicated populated comparison lane; original Alpha acceptance specimens stay unchanged.
   message('thread-gamma', 'user_message', 'Please compare these disposable UI specimens.', { id: 'fixture-rich-user' });
   for (const [name, text] of RICH_MESSAGES) message('thread-gamma', 'assistant_message', text, {
     id: `fixture-rich-${name}`, runId: 'fixture-rich-request-id',
@@ -279,7 +265,6 @@ export function seedInteractions({ threads, items, stamp }: { threads: FixtureTh
       counters.get(body.targetId)!.failOnce = true;
       return true;
     },
-    // Returns null for RPCs outside this deliberately narrow scenario.
     respond(tag: string, payload: any): FixtureResponse | null {
       const secret = tag === 'secrets.answerRequest';
       const dismiss = tag === 'orchestration.dispatchCommand' && payload?.type === 'thread.user-input.dismiss';
@@ -311,10 +296,7 @@ export function seedInteractions({ threads, items, stamp }: { threads: FixtureTh
         count.failed++;
         return { error: 'Synthetic fixture response failed once. Try again.' };
       }
-      // Never retain, echo, log, hash or write the submitted secret value.
       const at = now();
-      // T3 resolves the request for every decision, while decline/cancel mark
-      // the associated action item cancelled (dispatchRuntimeRequestRespond).
       target.item.status = dismiss || !secret && ['decline', 'cancel'].includes(payload.decision) ? 'cancelled' : 'completed';
       target.item.completedAt = at;
       target.item.updatedAt = at;
@@ -345,10 +327,6 @@ export function seedInteractions({ threads, items, stamp }: { threads: FixtureTh
   };
 }
 
-// Shapes added in T3 Code 0.1.6–0.1.10, so the app can be checked without a real T3:
-// a child waiting on an approval, a Stop the agent ignored, one-time and policy-blocked
-// routines, a Bot whose project was archived in T3 Code, and a secret card with a sign-in page.
-// Synthetic data only.
 export const LATEST_T3_IDS = { childApproval: 'fixture-child-approval', stuckRun: 'fixture-run-stuck', once: 'fixture-routine-once', blocked: 'fixture-routine-blocked', signInSecret: 'fixture-secret-signin' };
 export function seedLatestT3({ threads, items, runs, projects, model, stamp }: {
   threads: FixtureThread[]; items: Map<string, FixtureItem[]>; runs: Map<string, FixtureRun[]>; projects: FixtureProject[]; model: FixtureModel; stamp: string;
@@ -380,8 +358,6 @@ export function seedLatestT3({ threads, items, runs, projects, model, stamp }: {
     task(LATEST_T3_IDS.once, 'Send the generic reminder once', { type: 'once', runAt: '2026-12-01T08:30:00.000Z' }),
     task(LATEST_T3_IDS.blocked, 'Generic weekday check', { type: 'fixed_time', timeOfDay: '09:00', weekdays: [1, 2, 3, 4, 5] }, { enabled: true, blockedByPolicy: 'Scheduled tasks are turned off by Example Org.' }),
   ];
-  // PR chips in every state. Snapshots are stale on purpose; pullRequests.detail is the truth.
-  // #2, #10 and #11 finished before load (no chip); #24 merges after its first read (flips on focus).
   const alpha = threads.find((t) => t.id === 'thread-alpha')!;
   const prs = ([
     [2, 'merged', false, [], 'open'], [10, 'merged', false, [], 'merged'], [11, 'closed', false, [], 'open'],
@@ -390,29 +366,22 @@ export function seedLatestT3({ threads, items, runs, projects, model, stamp }: {
   ] as [number, string, boolean, string[], string][]).map(([number, state, isDraft, checks, stale]) => ({ number, state, isDraft, checks, stale, reads: 0 }));
   alpha.pullRequests = prs.map(({ number, stale }) => ({ host: 'github.com', repository: 'example/generic', number,
     url: `https://github.com/example/generic/pull/${number}`, source: 'manual', snapshot: { state: stale, title: `Generic change ${number}` }, watch: null }));
-  // T3 0.1.8 nightlies: a run can start a fresh session in the same thread.
   items.get(alpha.id)!.push(base(alpha.id, 'user_message', { messageId: 'fixture-fresh-routine-run', text: tasks[0].prompt, scheduledTaskId: tasks[0].id, freshContext: true, createdBy: 'user', creationSource: 'web', attachments: [] }));
-  // T3 0.1.10 nightlies: request_secret takes the sign-in page as `url`, a field on the card's item.
   items.get(alpha.id)!.push(base(alpha.id, 'secret_request', { id: LATEST_T3_IDS.signInSecret, label: 'Generic access token', status: 'waiting', completedAt: null,
     reason: 'Synthetic only. Create a token on the sign-in page, then paste it here.', url: 'https://example.com/settings/tokens', secretStatus: 'pending' }));
-  // T3 0.1.5+: provider turns carry token usage (0.1.7+ also names the models). Synthetic counts only.
-  // They finished an hour ago, so a usage-stats preview (the last day) counts them.
   const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const turn = (id: string, runAttemptId: string, usage: Record<string, unknown>) => ({ id, providerThreadId: `${id}-provider`, nodeId: `${id}-node`, runAttemptId, nativeTurnRef: null, ordinal: 1, status: 'completed', startedAt: recent, completedAt: recent,
     turnTokenUsage: { usageScope: 'main_agent', usageStatus: 'complete', hasSubagents: false, ...usage } });
   const usage = new Map<string, { providerTurns: unknown[]; attempts: unknown[] }>([
     [alpha.id, { attempts: [], providerTurns: [turn('fixture-turn-1', 'fixture-attempt-x', { inputTokens: 12000, outputTokens: 800, cachedInputTokens: 9000, cacheCreationTokens: 500, models: ['fixture-opus'] }),
       turn('fixture-turn-2', 'fixture-attempt-x', { inputTokens: 3000, outputTokens: 200, cachedInputTokens: 2500, cacheCreationTokens: 0, models: ['fixture-opus'] })] }],
-    // A Bot's child thread counts too.
     [child.id, { attempts: [], providerTurns: [turn('fixture-turn-3', 'fixture-attempt-y', { inputTokens: 400, outputTokens: 40, models: ['fixture-opus'] })] }],
-    // Without reported models (T3 0.1.5–0.1.6), the run's selected model is used.
     [beta.id, { attempts: [{ id: 'fixture-attempt-beta', runId: run.id }], providerTurns: [turn('fixture-turn-4', 'fixture-attempt-beta', { inputTokens: 500, outputTokens: 50 })] }],
   ]);
   for (const thread of [alpha, child, beta]) thread.updatedAt = recent;
   const calls: Record<string, unknown>[] = [];
   return {
     requests, tasks, usage, serverVersion: '0.1.8-nightly.20261106.4275',
-    // Settings › Usage: the provider's limit windows, and T3's usage summary per transcript root (synthetic).
     usageLimits: { checkedAt: recent, windows: [
       { id: 'five-hour', label: 'Session', usedPercent: 34, resetsAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString() },
       { id: 'weekly', label: 'Weekly', usedPercent: 86, resetsAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString() },
@@ -462,7 +431,6 @@ export function seedLatestT3({ threads, items, runs, projects, model, stamp }: {
         const found = tasks.find((t) => t.id === payload?.id);
         if (!found || payload.requireExisting !== true) return { error: 'Fixture routines can only be edited.' };
         if (payload.threadMode !== undefined && !['new_thread', 'continue', 'fresh_session'].includes(payload.threadMode)) return { error: 'Unknown thread mode.' };
-        // Like T3: an omitted mode keeps the stored one.
         Object.assign(found, { title: payload.title, prompt: payload.prompt, enabled: payload.enabled, schedule: payload.schedule, threadMode: payload.threadMode ?? found.threadMode });
         calls.push({ tag, id: found.id, threadMode: payload.threadMode ?? null });
         return { ok: true, value: { task: found }, tasks: true };
@@ -479,9 +447,6 @@ export function seedLatestT3({ threads, items, runs, projects, model, stamp }: {
   };
 }
 
-// Many object avatars (the sidebar's live cost, the editor's shared objects) and drawings. A drawing is
-// an empty, archived "Avatar drawing job" thread with one hidden side chat per option; each side chat
-// titled "Avatar drawing: …" answers with a scripted definition. No model draws anything.
 const definition = (id: string, name: string, path: string) => ({ version: 1, id, name, body: { path }, eyes: { x: 50, y: 50, spacing: 15, scale: 1 } });
 export const AVATAR_OWN = [
   definition('fixture-bean', 'Bean', 'M32 12 C56 6 86 16 88 42 C90 68 72 90 48 90 C24 90 10 72 12 50 C14 30 18 16 32 12 Z'),
@@ -494,7 +459,6 @@ export const AVATAR_SAMPLES = [
     slug: id, name: id[0].toUpperCase() + id.slice(1), shape: `object:${id}`, primary: false, pinned: true,
     color: ['orange', 'purple', 'blue', 'pink', 'green', 'red', 'yellow', 'teal', 'green', 'violet'][index] })),
   ...AVATAR_OWN.map((own, index) => ({ slug: own.id.slice('fixture-'.length), name: own.name, shape: `object:${own.id}`, avatarDefinition: own, color: ['brown', 'gray'][index], primary: false, pinned: true })),
-  // Custom colours at the edges: near-black, near-white and very saturated, on a shape and an object.
   { slug: 'ink', name: 'Ink', shape: 'ball', color: '#15131c', primary: false, pinned: true },
   { slug: 'paper', name: 'Paper', shape: 'squircle', color: '#fbf9f2', primary: false, pinned: true },
   { slug: 'neon', name: 'Neon', shape: 'star', color: '#39ff14', primary: false, pinned: true },
@@ -502,7 +466,6 @@ export const AVATAR_SAMPLES = [
 ];
 export const AVATAR_DRAWING_TITLE = 'Avatar drawing: ';
 export const AVATAR_DRAWING_JOB = 'Avatar drawing job';
-/** What the avatars scenario says it offers, so the editor's automatic drawing model has a fast pick. */
 export const AVATAR_PROVIDERS = [{ instanceId: 'codex', driver: 'codex', displayName: 'Codex', enabled: true, status: 'ready', models: [
   { slug: 'gpt-6-luna', name: 'GPT-6-Luna', capabilities: { optionDescriptors: [
     { id: 'reasoningEffort', label: 'Reasoning', type: 'select', currentValue: 'medium', options: [{ id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }] },
@@ -527,7 +490,6 @@ export function seedAvatars({ threads, items, runs, model }: { threads: FixtureT
     inspect: () => ({ fixtureOnly: true, scenario: 'avatars', liveDelivery: false, calls }),
     armFailure: () => false,
     respond(tag: string, payload: any, { publish }: { publish?: () => void } = {}): FixtureResponse | null {
-      // A drawing's empty job: a thread in the Bot's project, archived at once.
       if (tag === 'orchestration.dispatchCommand' && payload?.type === 'thread.create') {
         if (payload.title !== AVATAR_DRAWING_JOB) return { error: 'Fixture creates only avatar drawing jobs.' };
         const now = new Date().toISOString();
@@ -537,7 +499,6 @@ export function seedAvatars({ threads, items, runs, model }: { threads: FixtureT
         calls.push({ type: 'thread.create', title: payload.title, modelSelection: payload.modelSelection });
         return { value: { sequence: 0 } };
       }
-      // "refused" turns down option 2's message, as a T3 that rejects one dispatch would.
       if (tag === 'orchestration.dispatchCommand' && payload?.type === 'message.dispatch' && /option 2 of/.test(payload.text ?? '')
         && /refused/i.test(threads.find((thread) => thread.id === payload.threadId)?.title ?? '')) return { error: 'Fixture refused this drawing option.' };
       if (tag === 'orchestration.dispatchCommand' && payload?.type === 'thread.archive') {
@@ -551,7 +512,6 @@ export function seedAvatars({ threads, items, runs, model }: { threads: FixtureT
         const source = threads.find((thread) => thread.id === payload.sourceThreadId);
         if (!source || !payload.sideChat) return { error: 'Fixture forks are side chats of a known thread.' };
         const now = new Date().toISOString();
-        // A side chat starts from its source's history; a drawing job has none.
         threads.push({ ...source, archivedAt: null, id: payload.targetThreadId, title: payload.title ?? 'Side chat', status: 'idle', activityRunStatus: null, activeRunId: null, latestRunId: null,
           latestRunCompletedAt: null, lastVisitedAt: now, createdAt: now, updatedAt: now, lineage: { parentThreadId: source.id, relationshipToParent: 'fork', rootThreadId: source.lineage.rootThreadId, sideChat: true } });
         items.set(payload.targetThreadId, []); runs.set(payload.targetThreadId, []);
@@ -562,7 +522,6 @@ export function seedAvatars({ threads, items, runs, model }: { threads: FixtureT
       if (tag === 'orchestration.dispatchCommand' && payload?.type === 'thread.delete') {
         const index = threads.findIndex((thread) => thread.id === payload.threadId);
         if (index < 0 || !(threads[index].lineage.sideChat || threads[index].title === AVATAR_DRAWING_JOB)) return { error: 'Fixture deletes only side chats and drawing jobs.' };
-        // As in T3, deleting a thread takes its side chats with it.
         for (const doomed of threads.filter((thread) => thread.id === payload.threadId || thread.lineage.parentThreadId === payload.threadId).map((thread) => thread.id)) {
           threads.splice(threads.findIndex((thread) => thread.id === doomed), 1); items.delete(doomed); runs.delete(doomed);
         }
@@ -571,10 +530,6 @@ export function seedAvatars({ threads, items, runs, model }: { threads: FixtureT
       }
       return null;
     },
-    /**
-     * After a drawing request lands: a valid definition. "broken" answers with an invalid one first and a
-     * valid one when asked to fix it; "hopeless" never validates. "slow" takes 30s; the rest take 6s.
-     */
     afterMessage(thread: FixtureThread, text: string, publish: () => void) {
       if (!thread.title.startsWith(AVATAR_DRAWING_TITLE)) return;
       calls.push({ type: 'message.dispatch', threadId: thread.id, text, model: thread.modelSelection });
@@ -591,10 +546,6 @@ export function seedAvatars({ threads, items, runs, model }: { threads: FixtureT
   };
 }
 
-// Bots doing different things at once, for the activity-driven avatars. Alpha walks
-// through a scripted turn (thinking, searching, writing, a command, a subagent, a
-// message to another Bot) and finishes; the rest hold one shell-level activity, and
-// Theta keeps waking up for short runs. Synthetic shells and items only.
 export const ACTIVITY_SAMPLES = [
   { slug: 'alpha', name: 'Alpha', shape: 't3', color: 'purple', primary: true },
   { slug: 'beta', name: 'Beta', shape: 'clover', color: 'orange', primary: false },
@@ -665,7 +616,6 @@ export function seedActivity({ threads, items, runs, model }: { threads: Fixture
         startedAt: now(), completedAt: null, updatedAt: now(), parentItemId: null, ...extra });
     }
     step++;
-    // Theta sleeps, wakes for a short run, cheers, and nods off again.
     const theta = thread('theta');
     thetaTicks++;
     if (thetaTicks % 6 === 2) start(theta);
@@ -682,7 +632,6 @@ export function seedActivity({ threads, items, runs, model }: { threads: Fixture
   };
 }
 
-// T3 0.1.8 nightly: 4-byte little-endian options length, options JSON, then 16 kHz mono Float32 PCM (at most 5 minutes).
 const SPEECH_MAX_PCM = 16000 * 4 * 300;
 export const FIXTURE_SPEECH_MAX_BODY = SPEECH_MAX_PCM + 128000 + 4;
 function fixtureTranscribe(body: Buffer): { status: number; body: Record<string, unknown> } {
@@ -699,12 +648,6 @@ function fixtureTranscribe(body: Buffer): { status: number; body: Record<string,
   return { status: 200, body: { text: `Fixture transcript: ${(pcm / 4 / 16000).toFixed(1)} seconds in ${options.speechLanguage}` } };
 }
 
-/**
- * The release-notes scenario: a GitHub-API-shaped release list the gateway reads through
- * THREEBOT_RELEASES_URL. The next version has notes in scripts/release-notes.mts's format (T3 Code's);
- * the running one has GitHub's own generated notes, as Threebot's releases had before. Invented content,
- * except the logins, which are this repo's real contributors so their avatars load.
- */
 export function fixtureReleases(current: string) {
   const [major, minor, patch] = current.split(/[.-]/).map(Number);
   const next = `${major}.${minor}.${patch + 1}`, previous = `${major}.${minor}.${Math.max(0, patch - 1)}`;

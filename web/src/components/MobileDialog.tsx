@@ -6,7 +6,6 @@ import { openDialog, useApp } from "../store";
 import { Address } from "./RemoteAccess";
 import { Modal, Pill, Spinner } from "./ui";
 
-/** Opens Settings › Remote access in place of this dialog. */
 function openRemoteAccess() {
   useApp.setState({ settingsPane: "access" });
   openDialog("settings");
@@ -22,7 +21,6 @@ function Steps({ items }: { items: string[] }) {
 }
 
 function Qr({ url }: { url: string }) {
-  // The SVG comes from uqr, generated locally from our own access URL, so its markup is trusted.
   return <div className="flex flex-col items-center gap-2">
     <div role="img" aria-label={`QR code for ${url}`} className="size-[184px] rounded-[18px] bg-white p-3 text-black [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: renderSVG(url) }} />
     <Address url={url} />
@@ -69,7 +67,6 @@ function LinkView({ link }: { link: MobileLink }) {
   </div>;
 }
 
-/** Account menu → "Get Threebot for mobile": a QR code that opens Threebot on the phone. */
 export function MobileDialog() {
   const [state, setState] = useState<AccessState | null>(null);
   const [error, setError] = useState("");

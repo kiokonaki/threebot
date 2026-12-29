@@ -3,7 +3,6 @@ import { Camera, Folder, Image as ImageIcon, Plus } from "lucide-react";
 import { takeAttachmentFiles } from "../lib/chatBehavior";
 import { IconButton } from "./ui";
 
-/** One extra line in the composer's menu: a side chat, a fresh session, starting a room over. */
 export type ComposerAction = {
   key: string;
   label: string;
@@ -11,23 +10,11 @@ export type ComposerAction = {
   onSelect: () => void;
 };
 
-/**
- * The composer's `+`: attach files (and, on a phone, take a photo or pick one), plus the screen's
- * own actions. The file inputs stay mounted while the menu closes so a picker's result still
- * arrives; the selection owner is remembered per input, because the same component can serve one
- * composer on each screen.
- *
- * The menu is a real menu: it takes focus on its first item, arrows move between them, Escape
- * closes it and gives the `+` back its focus. Items are out of the Tab order, so Tab leaves the
- * menu for the next control, as a menu is expected to.
- */
 export function ComposerActions({ mobile, onFiles, actions = [], triggerRef, resetKey }: {
   mobile: boolean;
   onFiles: (files: File[]) => void;
   actions?: ComposerAction[];
-  /** The owner's handle on the `+`, to give it focus back after a flow it started. */
   triggerRef?: RefObject<HTMLButtonElement | null>;
-  /** Changes when the composer now belongs to another chat or room; the menu must not follow it. */
   resetKey?: string | null;
 }) {
   const [open, setOpen] = useState(false);
@@ -47,7 +34,6 @@ export function ComposerActions({ mobile, onFiles, actions = [], triggerRef, res
   const choose = (input: HTMLInputElement | null) => {
     if (input) selectionOwners.current.set(input, onFiles);
     close();
-    // Stay in this explicit user gesture; never ask for camera access on mount.
     input?.click();
   };
   const selected = (input: HTMLInputElement) => {
@@ -114,7 +100,7 @@ export function ComposerActions({ mobile, onFiles, actions = [], triggerRef, res
           </div>
         </>
       )}
-      {/* Keep the inputs mounted while the menu closes so picker results still arrive. */}
+      {}
       {mobile && <>
         <input ref={libraryInput} aria-label="Photo library" type="file" accept="image/*,video/*" multiple hidden onChange={(e) => selected(e.currentTarget)} />
         <input ref={cameraInput} aria-label="Take photo" type="file" accept="image/*" capture="environment" hidden onChange={(e) => selected(e.currentTarget)} />

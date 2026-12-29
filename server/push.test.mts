@@ -7,7 +7,6 @@ import { generateVAPIDKeys, WebPushError } from "web-push";
 import { createPushNotifier, createPushStore, pushTopic, usableSubject, type PushPreview } from "./push.mts";
 
 const keys = generateVAPIDKeys();
-/** Pushes render their Bot's embedded icon first, so wait for them rather than for one tick. */
 const until = async (check: () => boolean) => { for (let i = 0; i < 400 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5)); };
 const subscription = {
   endpoint: "https://push.example/sub/1",
@@ -114,7 +113,6 @@ test("the notifier ignores the first snapshot and pushes completions and request
   assert.equal(sent[0].tag, "alpha");
   assert.match(sent[0].icon, /^\/api\/bots\/alpha\/avatar\.png\?v=[\w-]{12}$/);
   assert.match(sent[0].badge, /^\/api\/bots\/alpha\/badge\.png\?v=[\w-]{12}$/);
-  // The push itself carries small copies, for a device that can't fetch at display time.
   assert.match(sent[0].iconData, /^data:image\/webp;base64,/);
   assert.match(sent[0].badgeData, /^data:image\/png;base64,/);
   assert.ok(Buffer.byteLength(JSON.stringify(sent[0])) < 3_500, "fits a push service's 4 KB limit");
@@ -122,7 +120,6 @@ test("the notifier ignores the first snapshot and pushes completions and request
   assert.equal(sent[1].tag, "waiting:alpha:thread-1");
   assert.equal(sent[1].url, "/?bot=alpha&thread=thread-1");
   assert.equal(sent[1].kind, "waiting");
-  // Answered (here or on another device): every device closes that conversation's notice.
   handler!({ kind: "thread.updated", thread: { id: "thread-1", projectId: "project", status: "running", activityRunStatus: "running", pendingRuntimeRequest: null } });
   await until(() => sent.length === 3);
   assert.equal(sent.length, 3);
@@ -187,11 +184,9 @@ test("a device that has the Bot open is not sent that Bot's push, until it looks
   assert.deepEqual(await store.presence(subscription.endpoint, "alpha"), { ok: true, watching: true });
   assert.deepEqual(await store.send(payload("alpha")), { sent: 1, removed: 0, watching: 1 });
   assert.deepEqual(sent.splice(0), [second.endpoint]);
-  // Another Bot's push still reaches the device that is watching alpha.
   assert.equal((await store.send(payload("beta"))).sent, 2);
   sent.length = 0;
 
-  // The page went away without saying so: the claim lapses on its own.
   clock += 31_000;
   assert.equal((await store.send(payload("alpha"))).sent, 2);
   sent.length = 0;
@@ -200,7 +195,6 @@ test("a device that has the Bot open is not sent that Bot's push, until it looks
   await store.presence(subscription.endpoint, null);
   assert.equal((await store.send(payload("alpha"))).sent, 2);
 
-  // Only a subscribed device can claim to be watching.
   assert.deepEqual(await store.presence("https://push.example/unknown", "alpha"), { ok: true, watching: false });
 });
 
@@ -225,20 +219,17 @@ test("a room push is held back on the device that has that room open", async () 
   assert.deepEqual(await store.presence(subscription.endpoint, null, "room-1"), { ok: true, watching: true });
   assert.deepEqual(await store.send(roomPush("room-1")), { sent: 1, removed: 0, watching: 1 });
   assert.deepEqual(sent.splice(0), [second.endpoint]);
-  // Another room, and a Bot, still reach the device that is looking at room-1.
   assert.equal((await store.send(roomPush("room-2"))).sent, 2);
   sent.length = 0;
   assert.equal((await store.send(payload("alpha"))).sent, 2);
   sent.length = 0;
 
-  // Saying it is looking at a Bot, or at nothing, moves the claim off the room.
   await store.presence(subscription.endpoint, "alpha", null);
   assert.equal((await store.send(roomPush("room-1"))).sent, 2);
   await store.presence(subscription.endpoint, null, null);
   assert.equal((await store.send(roomPush("room-1"))).sent, 2);
   sent.length = 0;
 
-  // Switching from a Bot to a room moves the claim the other way: the Bot's push gets through.
   await store.presence(subscription.endpoint, "alpha", null);
   await store.presence(subscription.endpoint, null, "room-1");
   assert.equal((await store.send(payload("alpha"))).sent, 2);
@@ -249,7 +240,6 @@ test("a malformed presence report is refused and leaves the claim alone", async 
   const file = path.join(await mkdtemp(path.join(tmpdir(), "threebot-push-")), "push.json");
   const store = createPushStore({ file, generateKeys: () => keys, sender: async () => {} });
   await store.subscribe(subscription);
-  // An older page sends only the Bot, and the page's archived references are Bot references too.
   assert.deepEqual(await store.presence(subscription.endpoint, "archived:2f3c-9a"), { ok: true, watching: true });
   assert.deepEqual(await store.presence(subscription.endpoint, "alpha"), { ok: true, watching: true });
   for (const [bot, room] of [[42, null], [{}, null], ["a".repeat(201), null], ["../alpha", null], [null, 7], [null, "room/1"], ["alpha", "x".repeat(65)]]) {
@@ -278,7 +268,6 @@ test("pushes are signed with a contact Apple accepts", async () => {
     ...options,
   });
 
-  // Nothing configured: the address the browser subscribed from, kept across restarts.
   const learned = await make({});
   await learned.subscribe(subscription, "http://localhost:5173");
   await learned.send(payload("alpha"));
@@ -295,7 +284,6 @@ test("pushes are signed with a contact Apple accepts", async () => {
   assert.deepEqual(subjects.splice(0), ["https://app.example.com", "mailto:owner@example.com"]);
 });
 
-/** A notifier fed by hand, with one Bot whose main conversation is thread "main". */
 async function notifierWith(preview?: (threadId: string, stamp: string | null) => Promise<PushPreview | null>) {
   let handler: (event: any) => void = () => {};
   const sent: any[] = [];
@@ -312,7 +300,6 @@ async function notifierWith(preview?: (threadId: string, stamp: string | null) =
   await new Promise((resolve) => setImmediate(resolve));
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   const thread = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ id, projectId: "project", status, activityRunStatus: status, pendingRuntimeRequest: null, lineage: { rootThreadId: id, parentThreadId: null }, ...extra });
-  /** Run a thread from running to `status` and report what was pushed. */
   const finish = async (id: string, status: string, extra: Record<string, unknown> = {}) => {
     sent.length = 0;
     handler({ kind: "thread.updated", thread: thread(id, "running", { ...extra, pendingRuntimeRequest: null }) });
@@ -329,14 +316,11 @@ test("only the main conversation and a waiting side chat push, as on the page", 
   const child = (extra: Record<string, unknown> = {}) => ({ lineage: { rootThreadId: "main", parentThreadId: "main", ...extra } });
 
   assert.deepEqual(await finish("main", "completed"), ["Finished"]);
-  // A routine's own thread, and a subagent of the main conversation, are in the Bot's project too.
   assert.deepEqual(await finish("routine-thread", "completed"), []);
   assert.deepEqual(await finish("subagent", "completed", child({ relationshipToParent: "subagent" })), []);
   assert.deepEqual(await finish("subagent", "waiting", { ...child({ relationshipToParent: "subagent" }), pendingRuntimeRequest: { id: "r" } }), []);
-  // A side chat only speaks up when it needs the user.
   assert.deepEqual(await finish("side", "completed", child({ sideChat: true })), []);
   assert.deepEqual(await finish("side", "waiting", { ...child({ sideChat: true }), pendingRuntimeRequest: { id: "r" } }), ["A side chat is waiting for you"]);
-  // Snoozed until later: quiet. A snooze that has passed: back to normal.
   assert.deepEqual(await finish("main", "completed", { snoozedUntil: "2026-11-10T12:00:00.000Z" }), []);
   assert.deepEqual(await finish("main", "completed", { snoozedUntil: "2026-11-10T09:00:00.000Z" }), ["Finished"]);
   notifier.stop();
@@ -349,10 +333,8 @@ test("a completion push quotes only this run's own reply", async () => {
 
   next = { role: "assistant", text: "  The review is ready.  ", at: "2026-11-10T09:59:30.000Z" };
   assert.deepEqual(await finish("main", "completed", run), ["The review is ready."]);
-  // The newest item is the user's own prompt: the run wrote nothing to quote.
   next = { role: "user", text: "Review the PR please", at: "2026-11-10T09:59:30.000Z" };
   assert.deepEqual(await finish("main", "completed", run), ["Finished"]);
-  // A reply from before this run started.
   next = { role: "assistant", text: "Yesterday's answer", at: "2026-11-09T18:00:00.000Z" };
   assert.deepEqual(await finish("main", "completed", run), ["Finished"]);
   next = null;
@@ -403,7 +385,6 @@ test("a muted Bot's request still resolves, and a reconnect resolves what was an
   handler!({ kind: "thread.updated", thread: side("side-1", false) });
   await until(() => sent.length === 3);
   assert.deepEqual(sent.at(-1).kind === "resolved" && sent.at(-1).tag, "waiting:alpha:side-1", "muting the Bot later does not strand its notice");
-  // The stream drops; side chat 2 is answered meanwhile; the new snapshot says so.
   handler!({ kind: "snapshot", snapshot: { threads: [side("side-2", false)] } });
   await until(() => sent.length === 4);
   assert.deepEqual([sent.at(-1).kind, sent.at(-1).tag], ["resolved", "waiting:alpha:side-2"]);
@@ -430,7 +411,6 @@ test("a device that registers again during a send still gets it, and a late 410 
   assert.equal((await store.subscribe(subscription)).ok, true);
   const sending = store.send({ title: "Bot", body: "Waiting", tag: "bot", url: "/", bot: "bot" });
   await new Promise((resolve) => setImmediate(resolve));
-  // Both devices register again while the first send is still waiting on the push service.
   assert.equal((await store.subscribe(other)).ok, true);
   assert.equal((await store.subscribe(subscription)).ok, true);
   release();
@@ -449,7 +429,6 @@ test("a removed thread that was waiting resolves its notice", async () => {
   await new Promise((resolve) => setImmediate(resolve));
   const side = { id: "side-1", projectId: "project", status: "waiting", pendingRuntimeRequest: { id: "r" }, lineage: { parentThreadId: "thread-1", sideChat: true } };
   handler!({ kind: "snapshot", snapshot: { threads: [side] } });
-  // A project-only enrichment snapshot is not the roster and must not forget the waiting thread.
   handler!({ kind: "snapshot", resolvedRepositoryIdentityRoots: {}, snapshot: { projects: [], threads: [] } });
   handler!({ kind: "thread.removed", threadId: "side-1" });
   await until(() => sent.length === 1);
@@ -461,12 +440,10 @@ test("a rotated subscription renews in one step, and never after push was turned
   const file = path.join(await mkdtemp(path.join(tmpdir(), "threebot-push-")), "push.json");
   const store = createPushStore({ file, generateKeys: () => keys, sender: async () => {} });
   const rotated = { ...subscription, endpoint: "https://push.example/sub/rotated" };
-  // Renewal first, then off (the page now holds the rotated endpoint and removes that one).
   assert.equal((await store.subscribe(subscription)).ok, true);
   assert.equal((await store.subscribe(rotated, undefined, subscription.endpoint)).ok, true);
   assert.deepEqual([await store.has(subscription.endpoint), await store.has(rotated.endpoint)], [false, true], "swapped in one step");
   await store.unsubscribe(rotated.endpoint);
-  // Off first, then a late renewal of the endpoint that was turned off.
   assert.equal((await store.subscribe(subscription)).ok, true);
   await store.unsubscribe(subscription.endpoint);
   const late = await store.subscribe(rotated, undefined, subscription.endpoint);

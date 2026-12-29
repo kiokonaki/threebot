@@ -9,7 +9,6 @@ import { Window } from "happy-dom";
 import { buildOnce, domWindow, entryChunk } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// Child approvals and Force stop, with the real store and React DOM; only the T3 transport is mocked.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel { constructor() { super(); channels.push(this); } };
 const window = domWindow(new Window({ url: "http://run-controls.test" }));

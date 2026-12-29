@@ -16,7 +16,6 @@ async function tempVault() {
   const dir = await mkdtemp(path.join(tmpdir(), "bot-vault-"));
   const file = path.join(dir, "vault.enc");
   const keyFile = path.join(dir, ".vault-key");
-  // Tool sets from fakeDeps re-create tokenDir inside dir in the background; cleanup waits for them.
   const pending: Promise<unknown>[] = [];
   const cleanup = async () => {
     await Promise.all(pending);
@@ -50,7 +49,6 @@ test("vault encrypts at rest and round-trips", async () => {
     }
     assert.equal((await readFile(t.keyFile)).length, 32);
 
-    // A fresh instance with the same key reads it back.
     const again = createVault({ file: t.file, keyFile: t.keyFile });
     const list = await again.list();
     assert.equal(list.length, 2);
@@ -59,13 +57,11 @@ test("vault encrypts at rest and round-trips", async () => {
     assert.equal(full!.password, PASSWORD);
     assert.equal((await again.get(login.id))!.password, undefined);
 
-    // Update keeps the password unless it's given.
     await again.update(login.id, { hints: "Personal" });
     assert.equal((await again.get(login.id, { reveal: true }))!.password, PASSWORD);
     await again.update(login.id, { password: "new-pass" });
     assert.equal((await again.get(login.id, { reveal: true }))!.password, "new-pass");
 
-    // Export (the "edit as a file" path) has the Chrome header and the password.
     const csv = await again.exportCsv("login");
     assert.match(csv, /^name,url,username,password,note\r\n/);
     assert.ok(csv.includes("new-pass"));
@@ -138,7 +134,6 @@ test("domain matching allows subdomains and refuses lookalikes", () => {
   assert.ok(!matchesSite("about:blank", site));
   assert.ok(!matchesSite("http://google.com/", site), "plain http only matches an http:// login");
   assert.ok(matchesSite("http://router.local/", "http://router.local"));
-  // A login saved for a subdomain doesn't fill on the parent domain.
   assert.ok(!matchesSite("https://google.com/", "https://accounts.google.com"));
   assert.ok(!matchesSite("https://google.com/", ""));
 });
@@ -219,7 +214,6 @@ test("vault_fill_password fills only on the saved site and never returns the pas
     assert.equal(JSON.parse(textOf(user)).filled, true);
     assert.equal(good.typed[1].text, "me@gmail.com");
 
-    // Several tabs: picks the one on the site, or asks for tabId.
     const many = fakeDeps(t, [{ tabId: "a", url: "https://news.ycombinator.com" }, { tabId: "b", url: "https://accounts.google.com" }]);
     assert.equal(JSON.parse(textOf(await many.tools.callTool("vault_fill_password", { loginId: login.id, threadId: "thread-1" }))).tabId, "b");
     const forced = await many.tools.callTool("vault_fill_password", { loginId: login.id, threadId: "thread-1", tabId: "a" });
@@ -249,7 +243,6 @@ test("vault_save_login moves a request_secret file into the Vault", async () => 
     assert.equal(item!.botCanRead, true);
     await assert.rejects(() => stat(file), "T3's copy is deleted");
 
-    // Same site and username updates instead of duplicating; title and hints stay unless given.
     await writeFile(file, "rotated", { mode: 0o600 });
     const again = JSON.parse(textOf(await tools.callTool("vault_save_login", { website: "https://home.example.com", secretFile: file, apiToken: true, threadId: "thread-1" })));
     assert.equal(again.loginId, out.loginId);
@@ -260,7 +253,6 @@ test("vault_save_login moves a request_secret file into the Vault", async () => 
     assert.equal(updated!.hints, "REST API");
     assert.equal((await t.vault.list()).length, 1);
 
-    // Only files in T3's secrets folder.
     const outside = path.join(t.dir, "not-a-secret");
     await writeFile(outside, "x");
     assert.equal((await tools.callTool("vault_save_login", { website: "x.com", secretFile: outside, threadId: "thread-1" })).isError, true);

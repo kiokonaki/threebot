@@ -1,48 +1,35 @@
-// Browser side of Web Push. The service worker shows the notification when the app is closed;
-// when the app is open, the page's own notification logic remains in charge.
 function keyBytes(value: string): ArrayBuffer {
   const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (value.length % 4)) % 4);
   return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0)).buffer;
 }
 
-/** What a subscription attempt produced, so the Settings panel can say why it failed. */
 export type PushResult = { ok: boolean; reason?: string };
 
 export type PushDeviceStatus = {
   supported: boolean;
-  /** Web Push needs HTTPS; a plain-HTTP page cannot subscribe even when the API exists. */
   secure: boolean;
   permission: NotificationPermission | "unsupported";
   subscribed: boolean;
-  /** This browser's subscription endpoint, so the Settings test reaches this device only. */
   endpoint?: string;
   endpointHost?: string;
 };
 
 let pending: Promise<PushResult> | null = null;
-// Set by startPushPresence: says again what this device is looking at.
 let resendPresence = () => {};
 
-// Set when the user turns push off on this device, so a reload or a first message doesn't quietly
-// subscribe it again while the browser's permission is still "granted". Settings › Notifications clears it.
 const PUSH_OFF = "threebot.push.off";
 export function pushTurnedOff(): boolean {
   try { return localStorage.getItem(PUSH_OFF) === "1"; } catch { return false; }
 }
 function setPushOff(off: boolean) {
-  try { if (off) localStorage.setItem(PUSH_OFF, "1"); else localStorage.removeItem(PUSH_OFF); } catch { /* Storage may be unavailable; the gateway already knows. */ }
+  try { if (off) localStorage.setItem(PUSH_OFF, "1"); else localStorage.removeItem(PUSH_OFF); } catch {  }
 }
 
-/**
- * Registering and turning off run one at a time across this device's tabs (Web Locks), so another
- * tab's registration can't post after this one removed the endpoint. Without the API, just run.
- */
 function exclusive<T>(work: () => Promise<T>): Promise<T> {
   const locks = typeof navigator === "undefined" ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;
   return locks?.request ? locks.request("threebot.push", work) as Promise<T> : work();
 }
 
-/** A subscription made for another server key cannot receive this gateway's pushes. */
 function sameKey(subscription: PushSubscription, publicKey: string): boolean {
   const key = subscription.options?.applicationServerKey;
   if (!key) return true;
@@ -56,7 +43,6 @@ function reason(error: unknown): string {
   return String(error);
 }
 
-/** Subscribe this browser to push when permission is already granted, unless push was turned off here. Safe to call often. */
 export function ensurePushSubscription(): Promise<PushResult> {
   if (pushTurnedOff()) return Promise.resolve({ ok: false, reason: "Push is off on this device." });
   if (pending) return pending;
@@ -75,7 +61,6 @@ export function ensurePushSubscription(): Promise<PushResult> {
       if (typeof publicKey !== "string" || !publicKey) return { ok: false, reason: "The gateway returned an empty push key." };
       let subscription = await registration.pushManager.getSubscription();
       if (subscription && !sameKey(subscription, publicKey)) {
-        // The gateway's VAPID key changed: the old endpoint is useless here.
         await subscription.unsubscribe();
         subscription = null;
       }
@@ -83,7 +68,6 @@ export function ensurePushSubscription(): Promise<PushResult> {
         userVisibleOnly: true,
         applicationServerKey: keyBytes(publicKey),
       });
-      // Push may have been turned off (here or in another tab) while this was in flight.
       if (pushTurnedOff()) return { ok: false, reason: "Push is off on this device." };
       const saved = await fetch("/api/push/subscribe", {
         method: "POST",
@@ -94,7 +78,6 @@ export function ensurePushSubscription(): Promise<PushResult> {
         const body = await saved.json().catch(() => null) as { error?: unknown } | null;
         return { ok: false, reason: typeof body?.error === "string" ? body.error : `The gateway refused the subscription (HTTP ${saved.status}).` };
       }
-      // The gateway only now knows this device, so anything said before this was not heard.
       resendPresence();
       return { ok: true };
     } catch (error) {
@@ -105,7 +88,6 @@ export function ensurePushSubscription(): Promise<PushResult> {
   return pending;
 }
 
-/** What this browser can do right now: permission, support and whether it has a subscription. */
 export async function pushDeviceStatus(): Promise<PushDeviceStatus> {
   const supported = typeof navigator !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && typeof Notification !== "undefined";
   const permission: PushDeviceStatus["permission"] = typeof Notification === "undefined" ? "unsupported" : Notification.permission;
@@ -119,20 +101,14 @@ export async function pushDeviceStatus(): Promise<PushDeviceStatus> {
       subscribed = Boolean(subscription) && !pushTurnedOff();
       if (subscription) {
         endpoint = subscription.endpoint;
-        try { endpointHost = new URL(subscription.endpoint).host; } catch { /* A malformed endpoint still counts as subscribed. */ }
+        try { endpointHost = new URL(subscription.endpoint).host; } catch {  }
       }
-    } catch { /* A registration that cannot be read means no usable subscription yet. */ }
+    } catch {  }
   }
   return { supported, secure: typeof isSecureContext === "boolean" ? isSecureContext : true, permission, subscribed, endpoint, endpointHost };
 }
 
-/**
- * Turn push off on this device. The gateway forgets the endpoint first: if that fails, the browser
- * keeps its subscription, so a retry can still name it. Only then does the browser drop it.
- */
 export async function disablePushNotifications(): Promise<PushResult> {
-  // Off first, so a registration already in flight (this tab or another) stops before it posts, and
-  // wait for one in this tab to settle so its POST can't land after the removal below.
   setPushOff(true);
   await pending?.catch(() => undefined);
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return { ok: true };
@@ -142,9 +118,6 @@ export async function disablePushNotifications(): Promise<PushResult> {
 async function removeSubscription(): Promise<PushResult> {
   try {
     const registration = await navigator.serviceWorker.getRegistration();
-    // Twice at most: if the browser rotated the subscription while this ran (and the worker renewed
-    // it on the gateway), the new endpoint is removed too. A renewal landing after that is refused,
-    // since the endpoint it replaces is gone.
     for (let pass = 0, last = ""; pass < 2; pass += 1) {
       const subscription = await registration?.pushManager.getSubscription();
       if (!subscription || subscription.endpoint === last) break;
@@ -158,7 +131,6 @@ async function removeSubscription(): Promise<PushResult> {
         setPushOff(false);
         return { ok: false, reason: `The gateway could not remove the subscription (HTTP ${response.status}).` };
       }
-      // The gateway no longer sends here; a browser that fails to drop the endpoint only keeps a dead one.
       await subscription.unsubscribe().catch(() => false);
     }
     return { ok: true };
@@ -168,22 +140,12 @@ async function removeSubscription(): Promise<PushResult> {
   }
 }
 
-// How often a device repeats what it is looking at. The gateway forgets the claim after 30 s
-// (WATCHING_MS in server/push.mts), so one lost report doesn't let a push through.
 const PRESENCE_MS = 12_000;
 
-/** The room or the Bot's conversation this page has open, or nothing when it looks away. */
 export type PushView = { bot: string | null; room: string | null };
 
-/**
- * Keep the gateway told which Bot's conversation or which room this device has open and in focus
- * (nothing when it looks away), so it doesn't push what is already on screen. `watching` is the
- * page's own "the user is looking at this" rule; `onChange` subscribes to whatever can change its
- * answer besides focus.
- */
 export function startPushPresence(watching: () => PushView, onChange: (listener: () => void) => void): void {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
-  // undefined: nothing has reached the gateway yet.
   let reported: string | undefined;
   let reportedAt = 0;
   const sync = () => {
@@ -196,7 +158,6 @@ export function startPushPresence(watching: () => PushView, onChange: (listener:
     void (async () => {
       const subscription = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
       if (!subscription) return;
-      // keepalive lets the "looked away" report finish while the page is being hidden or closed.
       await fetch("/api/push/presence", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -216,11 +177,8 @@ export function startPushPresence(watching: () => PushView, onChange: (listener:
   sync();
 }
 
-/** Ask for notification permission and, if granted, register the push subscription. */
 export function enablePushNotifications(): Promise<PushResult> {
   if (typeof Notification === "undefined") return Promise.resolve({ ok: false, reason: "Notifications are not available in this app." });
-  // Without the Push API (the Mac app's web view), granted permission still turns on the page's own
-  // notifications, so it counts as enabled.
   const subscribe = () => {
     setPushOff(false);
     return "PushManager" in window ? ensurePushSubscription() : Promise.resolve<PushResult>({ ok: true });

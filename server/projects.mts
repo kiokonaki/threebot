@@ -1,7 +1,3 @@
-// The Projects board: one live document the user and every Bot edit together.
-// Items are projects, to-dos, machines, services, repos, notes and links. Each has a short
-// id, so it can be linked from chat (/?item=<id>) and passed between Bots. Every change is
-// stamped with who made it and broadcast to open pages, so a Bot's edit shows up at once.
 import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -9,13 +5,10 @@ import path from "node:path";
 export type Kind = "project" | "task" | "machine" | "service" | "repo" | "note" | "link";
 export type LinkType = "thread" | "bot" | "item" | "url" | "t3project";
 
-/** Who made a change, as stored on the board. */
 export type Actor = { type: "user" } | { type: "bot"; name?: string; slug?: string };
-/** Who is making a change, as callers pass it: a Bot when `type` is "bot", otherwise the user. */
 export type ActorInput = { type?: string; name?: string; slug?: string } | null | undefined;
 
 export type FieldValue = string | number | string[];
-/** The known extra fields (see FIELD_CLEANERS). */
 export type ItemFields = {
   [key: string]: FieldValue | undefined;
   url?: string;
@@ -35,7 +28,6 @@ export type ItemLink =
   | { type: "item"; id: string; label?: string }
   | { type: "url"; url: string; label?: string }
   | { type: "t3project"; projectId: string; environmentId?: string; label?: string };
-/** A link as it arrives from the page or a Bot, before cleanLink checks it. */
 type LinkInput = { type?: unknown; label?: unknown; threadId?: unknown; environmentId?: unknown; slug?: unknown; id?: unknown; url?: unknown; projectId?: unknown } | null | undefined;
 
 export type Item = {
@@ -70,11 +62,9 @@ export type ActivityEntry = {
   changed: string[];
 };
 
-/** What every open Projects page is sent after a change. */
 export type ProjectsEvent = { version: number; items: Item[]; removed: string[]; activity: ActivityEntry[] };
 export type SaveResult = { version: number; items: Item[]; unchanged?: true };
 export type RemoveResult = { version: number; removed: string[] };
-/** The error for input the board refuses; `expose` means its message is safe to show. */
 export type ProjectsError = Error & { status: number; expose: boolean };
 
 type BoardState = { version: number; seq: number; items: Record<string, Item>; activity: ActivityEntry[] };
@@ -142,11 +132,9 @@ function cleanTags(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) throw invalid("tags must be a list of words.");
   const tags = [...new Set(value.map((t) => oneLine(t, "tag", 32)?.toLowerCase()).filter(Boolean))];
   if (tags.length > 12) throw invalid("Use at most 12 tags.");
-  // filter(Boolean) dropped the empty ones.
   return tags.length ? (tags as string[]) : undefined;
 }
 
-/** Known extra fields per item. Anything else is refused, so the board stays legible. */
 const FIELD_CLEANERS: Record<string, (v: unknown) => FieldValue | undefined> = {
   url: (v) => cleanUrl(v),
   path: (v) => oneLine(v, "path", 500),
@@ -230,14 +218,12 @@ function cleanLinks(list: unknown): ItemLink[] {
 
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** An actor is who made a change: the user in the app, or a Bot through its tools. */
 export function actorLabel(actor: Actor | null | undefined): string {
   if (!actor || actor.type === "user") return "You";
   return actor.name || actor.slug || "A Bot";
 }
 
 export function createProjects({ file, now = () => new Date().toISOString() }: { file: string; now?: () => string }) {
-  // null until load() runs; everything that reads it awaits load() first.
   let state: BoardState = null!;
   let writing: Promise<unknown> = Promise.resolve();
   const listeners = new Set<(event: ProjectsEvent) => void>();
@@ -261,7 +247,6 @@ export function createProjects({ file, now = () => new Date().toISOString() }: {
     await fs.rename(tmp, file);
   }
 
-  /** Writes run one at a time, so two Bots saving together never lose each other's change. */
   function exclusive<T>(fn: () => Promise<T>): Promise<T> {
     const run = writing.then(fn, fn);
     writing = run.catch(() => {});
@@ -303,11 +288,6 @@ export function createProjects({ file, now = () => new Date().toISOString() }: {
     return { version: state.version, items: Object.values(state.items), activity: state.activity.slice(-60) };
   }
 
-  /**
-   * Create or change items. An input without id creates one; with id it changes only the
-   * given properties (null clears one). `ref` names a new item so others in the same batch
-   * can use "ref:<name>" as parentId or machineId.
-   */
   function save(inputs: unknown, actor?: ActorInput): Promise<SaveResult> {
     return exclusive(async () => {
       await load();
@@ -318,7 +298,6 @@ export function createProjects({ file, now = () => new Date().toISOString() }: {
       const before = structuredClone(state.items);
       const refs = new Map<string, string>();
       const taken = new Set(Object.keys(state.items));
-      // Give every new item its id first, so items later in the batch can point at earlier ones and back.
       const plan = inputs.map((input, index) => {
         if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid(`Item ${index + 1} must be an object.`);
         if (input.id !== undefined) {
@@ -415,7 +394,6 @@ export function createProjects({ file, now = () => new Date().toISOString() }: {
     });
   }
 
-  /** Remove items for good. Their children move up to the removed item's parent. */
   function remove(ids: unknown, actor?: ActorInput): Promise<RemoveResult> {
     return exclusive(async () => {
       await load();
@@ -471,9 +449,7 @@ export function createProjects({ file, now = () => new Date().toISOString() }: {
 
 export type ProjectStore = ReturnType<typeof createProjects>;
 
-// ---------- queries shared by the Bots' tools ----------
 
-/** The compact view of an item that brief() gives agents. */
 export type Brief = {
   id: string;
   kind: Kind;
@@ -488,7 +464,6 @@ export type Brief = {
   links?: number;
   link: string;
 };
-/** A Bot's projects_find arguments, as it sent them. */
 export type FindQuery = {
   search?: unknown;
   kind?: unknown;
@@ -509,7 +484,6 @@ export function itemLink(id: string, appUrl = ""): string {
   return `${appUrl.replace(/\/$/, "")}/?item=${encodeURIComponent(id)}`;
 }
 
-/** A compact view for agents: ids, titles and where things sit, without bodies. */
 export function brief(item: Item, appUrl?: string): Brief {
   const out: Omit<Brief, "link"> & { link?: string } = { id: item.id, kind: item.kind, title: item.title };
   for (const key of ["status", "area", "parentId", "machineId"] as const) if (item[key]) out[key] = item[key];

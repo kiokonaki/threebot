@@ -36,7 +36,6 @@ test("stats are off and unasked by default, and nothing is sent", async () => {
     assert.match(status.installId, /^[0-9a-f-]{36}$/);
     await h.telemetry.tick(); h.advance(3 * DAY); await h.telemetry.tick();
     assert.equal(h.sent.length, 0);
-    // An existing install updating (a telemetry.json without a choice, or none at all) is asked, not assumed.
     await h.telemetry.setEnabled(false);
     assert.deepEqual([(await h.telemetry.status()).asked, (await h.telemetry.status()).enabled], [true, false]);
     await h.telemetry.tick();
@@ -97,7 +96,6 @@ test("a failing collector is retried a day later, not sooner, and its tokens car
     h.advance(DAY); await h.telemetry.tick();
     assert.equal(h.sent.length, 2);
     assert.equal(h.windows.at(-1)!.since, enabledAt);
-    // Long outages look back a week at most.
     h.advance(30 * DAY); await h.telemetry.tick();
     assert.equal(h.windows.at(-1)!.since, h.now() - 7 * DAY);
   } finally { await h.cleanup(); }
@@ -133,7 +131,6 @@ test("buckets", () => {
 
 test("the payload has only the documented fields, bucketed and cleaned", () => {
   const payload = buildPayload({ ...input({ bots: 7, routines: 12, t3code: "jaime's nas", os: "sunos", arch: "mips" }),
-    // Extra fields a caller might pass by mistake never reach the ping.
     ...({ hostname: "nas.local", email: "sam@example.com", botNames: ["Alpha"], cwd: "/Users/sam" } as object) });
   assert.deepEqual(Object.keys(payload).sort(), ["arch", "bots", "features", "installId", "node", "os", "routines", "schema", "t3code", "threebot", "tokens"]);
   assert.equal(payload.bots, "6-10"); assert.equal(payload.routines, "11+");
@@ -153,18 +150,14 @@ test("versionAtLeast reads release and nightly versions", () => {
   assert.equal(versionAtLeast("fixture", "0.1.5"), false);
 });
 
-// Thread projections in T3 Code's own shape (orchestration.getThreadProjection, 0.1.7+ and 0.1.5–0.1.6).
 const at = (iso: string) => Date.parse(iso);
 const projection = {
   runs: [{ id: "run-1", modelSelection: { instanceId: "claude", model: "claude-opus-5-5" } }, { id: "run-2", modelSelection: { instanceId: "codex", model: "gpt-6" } }],
   attempts: [{ id: "attempt-1", runId: "run-1" }, { id: "attempt-2", runId: "run-2" }],
   providerTurns: [
-    // 0.1.7+: the model T3 reported wins over the run's selection.
     { runAttemptId: "attempt-1", completedAt: "2026-11-06T09:00:00.000Z", turnTokenUsage: { usageScope: "main_agent", usageStatus: "complete", inputTokens: 1000, outputTokens: 200, cachedInputTokens: 700, cacheCreationTokens: 50, hasSubagents: false, models: ["claude-opus-5-5-20261001"] } },
-    // 0.1.5–0.1.6: no models; the run's selected model is used.
     { runAttemptId: "attempt-2", completedAt: "2026-11-06T09:30:00.000Z", turnTokenUsage: { usageScope: "main_agent", usageStatus: "partial", inputTokens: 300, hasSubagents: false } },
     { runAttemptId: "attempt-1", completedAt: "2026-11-06T09:40:00.000Z", turnTokenUsage: { usageScope: "main_agent", usageStatus: "complete", inputTokens: 1, outputTokens: 1, hasSubagents: false, models: ["a", "b"] } },
-    // Left out: before the window, still running, unavailable, a local command, and a turn with no usage.
     { runAttemptId: "attempt-1", completedAt: "2026-11-01T00:00:00.000Z", turnTokenUsage: { usageScope: "main_agent", usageStatus: "complete", inputTokens: 9999, outputTokens: 9999, hasSubagents: false } },
     { runAttemptId: "attempt-1", completedAt: null, turnTokenUsage: { usageScope: "main_agent", usageStatus: "partial", inputTokens: 9999, hasSubagents: false } },
     { runAttemptId: "attempt-1", completedAt: "2026-11-06T09:50:00.000Z", turnTokenUsage: { usageScope: "main_agent", usageStatus: "unavailable", hasSubagents: false } },
@@ -186,7 +179,6 @@ test("token aggregation sums provider turns per model inside the window", () => 
 
 test("older T3 Code without turn usage gives no token section", () => {
   const window = { since: 0, until: Date.now() };
-  // Before 0.1.5: projections have no providerTurns, or turns without turnTokenUsage.
   const result = aggregateTurnUsage([{ runs: [] }, { providerTurns: [{ runAttemptId: "a", completedAt: "2026-11-06T09:00:00Z" }] }, null], window);
   assert.deepEqual(result, { seen: false, models: {} });
 });
@@ -210,7 +202,6 @@ test("turning stats off while a ping is being gathered or sent stops it", async 
     await telemetry.setEnabled(true);
     await telemetry.tick();
     assert.equal(sent, 0, "off during collection");
-    // Off while the request is in flight: the request is aborted.
     let signal: AbortSignal | undefined;
     const slow = createTelemetry({ file: path.join(dir, "s.json"), env: {}, endpoint: "https://x.example", collect: async () => input(),
       fetch: ((_url: string, init: RequestInit) => new Promise<Response>((_, reject) => { signal = init.signal!; signal.addEventListener("abort", () => reject(signal!.reason)); })) as typeof fetch });

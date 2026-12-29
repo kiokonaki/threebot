@@ -28,10 +28,6 @@ function statusLabel(member: MemberView): string {
   return "Ready";
 }
 
-/**
- * Who is in the room, what each member runs with, and how to open its thread. The header's group
- * avatar opens this instead of sending the user to a settings form just to see the roster.
- */
 export function RoomMembers({ room, onClose }: { room: RoomView; onClose: () => void }) {
   const bots = useApp((s) => s.bots);
   const current = useMemo(() => room.members, [room.members]);

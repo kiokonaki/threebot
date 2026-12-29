@@ -1,5 +1,3 @@
-// Verifies Cloudflare Access tokens (Cf-Access-Jwt-Assertion header or CF_Authorization cookie).
-// A valid token for an allowed email lets a request skip the app password.
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 
@@ -17,7 +15,7 @@ export function createAccessVerifier({ teamDomain, aud, emails, fetchImpl = fetc
 
   async function loadKeys(force = false) {
     if (!force && keys.size && now() - fetchedAt < 60 * 60 * 1000) return;
-    if (force && now() - fetchedAt < 30 * 1000) return; // don't hammer the certs endpoint on bad kids
+    if (force && now() - fetchedAt < 30 * 1000) return;
     const res = await fetchImpl(certsUrl, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) throw new Error(`Access certs ${res.status}`);
     const body = await res.json();
@@ -29,7 +27,6 @@ export function createAccessVerifier({ teamDomain, aud, emails, fetchImpl = fetc
 
   const b64 = (s: string) => Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64");
 
-  /** Returns the verified email, or null. */
   return async function verifyAccessToken(token: unknown): Promise<string | null> {
     if (typeof token !== "string" || token.length > 8192) return null;
     const parts = token.split(".");

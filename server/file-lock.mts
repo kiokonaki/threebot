@@ -1,5 +1,3 @@
-// One writer per file: callers that target the same path run one after another.
-// A failed write does not poison the queue; the next caller still gets its turn.
 const writers = new Map<string, Promise<void>>();
 
 export async function withFileLock<T>(file: string, work: () => Promise<T>): Promise<T> {

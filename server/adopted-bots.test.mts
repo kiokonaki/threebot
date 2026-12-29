@@ -18,7 +18,6 @@ async function tempDir(t: TestContext, prefix: string) {
   return dir;
 }
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', XDG_CONFIG_HOME: path.join(tmpdir(), 'adopt-no-xdg') } });
-/** A repo with its own tracked CLAUDE.md, AGENTS.md and .gitignore, committed and clean. */
 async function repo(t: TestContext) {
   const dir = await tempDir(t, 'adopt-repo-');
   git(dir, 'init', '-q');
@@ -41,7 +40,6 @@ test('discovery finds Bots registered outside BOTS_ROOT, with their data in .bot
   const project = await tempDir(t, 'adopt-project-');
   await mkdir(path.join(botsRoot, 'plain', '.bot'), { recursive: true });
   await writeFile(path.join(botsRoot, 'plain', '.bot', 'bot.json'), JSON.stringify({ name: 'Plain', createdAt: '2026-01-01T00:00:00Z' }));
-  // A BOTS_ROOT folder that collides with an adopted slug is not a second Bot.
   await mkdir(path.join(botsRoot, 'repo', '.bot'), { recursive: true });
   await writeFile(path.join(botsRoot, 'repo', '.bot', 'bot.json'), JSON.stringify({ name: 'Impostor' }));
   await mkdir(path.join(project, '.bot'), { recursive: true });
@@ -56,7 +54,6 @@ test('discovery finds Bots registered outside BOTS_ROOT, with their data in .bot
   assert.equal(adopted.environmentId, 'local');
   assert.equal(bots.find((bot) => bot.slug === 'plain')!.dataDir, path.join(botsRoot, 'plain'));
 
-  // Saving writes the adopted Bot's own bot.json, without the fields discovery works out.
   await registry.save('repo', { label: 'Keeps the repo tidy', adopted: false, workspaceRoot: '/elsewhere', dataDir: '/x' });
   const saved = JSON.parse(await readFile(path.join(project, '.bot', 'bot.json'), 'utf8'));
   assert.equal(saved.label, 'Keeps the repo tidy');
@@ -64,13 +61,11 @@ test('discovery finds Bots registered outside BOTS_ROOT, with their data in .bot
   assert.equal(existsSync(path.join(botsRoot, 'repo', '.bot', 'bot.json')), true);
   assert.equal(JSON.parse(await readFile(path.join(botsRoot, 'repo', '.bot', 'bot.json'), 'utf8')).label, undefined);
 
-  // Deleting never moves the user's project to the trash; release is the way out.
   await assert.rejects(registry.remove('repo'), /Turn it back into a plain project/);
   assert.equal(existsSync(project), true);
   await assert.rejects(registry.release('plain', async () => {}), /Only a Bot made from a project/);
   const after = await registry.release('repo', async () => { await unregisterAdopted(botsRoot, 'repo'); });
   assert.deepEqual(after.map((bot) => bot.slug), ['plain', 'repo']);
-  // With the slug free again, the BOTS_ROOT folder is a Bot of its own.
   assert.equal(after.find((bot) => bot.slug === 'repo')!.name, 'Impostor');
   assert.deepEqual(await readAdopted(botsRoot), []);
 });
@@ -92,9 +87,7 @@ test('the main Bot must hand over before it turns back into a plain project', as
 test('adoption keeps a git repo clean, never touches tracked files, and undo restores it byte for byte', async (t) => {
   const dir = await repo(t);
   const botsRoot = await tempDir(t, 'adopt-bots-');
-  // The user's own untracked Claude settings stay theirs: adoption only adds its keys.
   await mkdir(path.join(dir, '.claude'));
-  // ...including a value adoption has to replace, which comes back on release.
   await writeFile(path.join(dir, '.claude', 'settings.local.json'), JSON.stringify({ permissions: { allow: ['Bash(ls)'] }, enableAllProjectMcpServers: false }));
   const before = { status: status(dir), exclude: await readFile(path.join(dir, '.git', 'info', 'exclude'), 'utf8'), tracked: git(dir, 'ls-files', '-s'), head: git(dir, 'rev-parse', 'HEAD') };
   assert.match(before.status, /\.claude\/settings\.local\.json/);
@@ -111,7 +104,6 @@ test('adoption keeps a git repo clean, never touches tracked files, and undo res
   const entry = entryFor(dir, 'repo-bot', { git: repoInfo, files, createdDirs });
   await writeExcludeBlock(repoInfo.exclude, entry.slug, excludePatterns(entry));
 
-  // What the gateway writes for an adopted Bot.
   await mkdir(path.join(dir, '.bot', 'memory'), { recursive: true });
   await mkdir(path.join(dir, '.bot', 'library'), { recursive: true });
   await writeFile(path.join(dir, '.bot', 'bot.json'), '{"name":"Repo Bot"}\n');

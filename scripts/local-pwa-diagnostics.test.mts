@@ -10,7 +10,6 @@ test('diagnostics executes in its own origin and shows cache/worker state plus e
   let registrations = 0;
   const window = new JSDOM(LOCAL_PWA_DIAGNOSTICS_HTML, {
     url: 'http://localhost:43792/api/__local_pwa_diagnostics', runScripts: 'dangerously',
-    // jsdom comes from web/node_modules through require, untyped; its window is patched freely here.
     beforeParse(window: any) {
       Object.defineProperty(window, 'isSecureContext', { value: true });
       window.Request = Request;

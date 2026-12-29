@@ -1,15 +1,10 @@
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code v0.1.5):
-// apps/web/src/components/chat/modelPickerSearch.ts, apps/web/src/modelOrdering.ts and
-// packages/shared/src/searchRanking.ts. T3's model ordering and search ranking.
 import type { ProviderModel } from "./types";
 
-// ---------- ordering ----------
 
 function rank<T>(values: ReadonlyArray<T>): Map<T, number> {
   return new Map(values.map((value, index) => [value, index] as const));
 }
 
-/** Drops the models hidden in T3's settings and applies its custom order, like T3's picker. */
 export function applyModelPreferences(models: ReadonlyArray<ProviderModel>, preferences: { hiddenModels: string[]; modelOrder: string[] } | undefined): ProviderModel[] {
   const hidden = new Set(preferences?.hiddenModels ?? []);
   const order = rank(preferences?.modelOrder ?? []);
@@ -22,7 +17,6 @@ export function applyModelPreferences(models: ReadonlyArray<ProviderModel>, pref
     );
 }
 
-// ---------- search ----------
 
 function normalizeSearchQuery(input: string): string {
   return input.trim().toLowerCase();
@@ -45,7 +39,6 @@ function scoreSubsequenceMatch(value: string, query: string): number | null {
   return null;
 }
 
-/** T3's scoreQueryMatch with `ignorePosition`; lower is better. */
 function scoreQueryMatch(value: string, query: string, base: number): number | null {
   if (!value || !query) return null;
   if (value === query) return base;

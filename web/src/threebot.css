@@ -1,6 +1,4 @@
-/* Threebot's own look: a messaging app, not a console. Loaded after every other stylesheet. */
 
-/* Chat header: the agent's name with what it is doing underneath. */
 .chat-header { background: var(--bg-chat); border-bottom: 1px solid var(--border); }
 .chat-title { height: auto; min-height: 36px; border: 0; background: transparent; backdrop-filter: none; align-items: center; }
 .chat-title-text { display: flex; flex-direction: column; justify-content: center; line-height: 1.2; text-align: left; }
@@ -9,7 +7,6 @@
 .chat-header .chat-back,
 .chat-header .chat-computer { border: 0; background: transparent; }
 
-/* Messages: soft raised cards with generous corners. */
 .chat-view .bubble { border-radius: 22px; }
 .chat-view .md.bubble, .chat-view .stack-left > .bubble { background: var(--bg-elevated); box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 0 0 1px var(--border); }
 .chat-view .stack-left > .bubble:last-child { border-bottom-left-radius: 8px; }
@@ -34,14 +31,12 @@
 .question-option-badge { display: none; }
 .question-option-copy { text-align: center; }
 
-/* Writing row: one pill, like sending a message. */
 .composer-shell { border-radius: 28px; }
 .composer-controls { flex-wrap: nowrap; align-items: flex-end; gap: 6px; padding: 7px; }
 .composer-controls textarea { order: 0; flex: 1 1 auto; padding-inline: 8px; overflow-wrap: anywhere; }
 .composer-controls .composer-dictate { margin-left: 0; }
 .composer-controls > button, .composer-controls button[aria-label="Composer actions"] { border-radius: 999px; }
 
-/* Lists and panels. */
 .bot-row { border-radius: 16px; }
 .bot-details .rounded-2xl { border-radius: 18px; }
 .details-model .flex > div { min-width: 0; }
@@ -52,7 +47,6 @@
   .mobile-home .mobile-account { color: var(--fg-muted); }
   .mobile-home .bot-list { padding: 76px 0 96px; }
 
-  /* Pinned agents are cards rather than large centred avatars. */
   .mobile-home .pinned-bots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 8px 16px 14px; justify-content: stretch; }
   .mobile-home .pinned-bots > div:only-child { grid-column: 1 / -1; }
   .mobile-home .pinned-bot { width: 100%; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 22px; background: var(--bg-card); }
@@ -69,7 +63,6 @@
   .mobile-home .bot-row-time { font-size: 13px; }
   .mobile-home .bot-row-preview { font-size: 14.5px; line-height: 20px; }
 
-  /* Search moves to the top; creating a Bot takes the thumb position. */
   .mobile-home-toolbar { justify-content: space-between; }
   .mobile-new-bot { display: flex; height: 46px; align-items: center; gap: 8px; padding-inline: 18px 20px; border-radius: 999px; background: var(--pill); color: var(--pill-fg); font-size: 15.5px; font-weight: 600; }
 
@@ -89,10 +82,8 @@
   .composer-controls .composer-stop > button { width: 36px; height: 36px; }
 }
 
-/* Subagents: one quiet row each. */
 .subagent-card { margin-block: 2px; border-radius: 12px; background: var(--bg-card); }
 
-/* The model selector: our own, reading T3's providers. */
 .model-trigger { display: flex; width: 100%; min-width: 0; align-items: center; gap: 8px; font-size: 14px; text-align: left; }
 .model-trigger .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-trigger .traits { min-width: 0; overflow: hidden; color: var(--fg-muted); text-overflow: ellipsis; white-space: nowrap; }
@@ -109,7 +100,6 @@
 .model-row[aria-checked="true"] { background: var(--bg-active); }
 .model-subprovider { font-size: 11.5px; color: var(--fg-muted); }
 .model-star { border: 0; background: transparent; cursor: pointer; }
-/* Touch screens have no hover, so the star is always shown there. */
 @media (hover: none) { .model-star { opacity: 1; } }
 .model-choice { height: 32px; padding-inline: 12px; border-radius: 999px; background: var(--bg-card); font-size: 13px; }
 .model-choice[aria-pressed="true"], .model-choice.active { background: var(--pill); color: var(--pill-fg); }

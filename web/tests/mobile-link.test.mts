@@ -6,7 +6,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, test } from "node:test";
 import { buildOnce, entryChunk } from "./support.mts";
 
-// Bundles the pure link helper (and uqr) the way the app builds them; the dialog around them is DOM work.
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 const bundle = await buildOnce({
   configFile: false,
@@ -28,7 +27,6 @@ await writeFile(file, entryChunk(bundle).code);
 const { mobileLink, renderSVG } = await import(pathToFileURL(file).href);
 after(async () => { await rm(dir, { recursive: true, force: true }); });
 
-// AccessState fixtures, everything off by default.
 const state = (tailscale = {}, tunnel = {}) => ({
   password: { set: true, fromEnv: false },
   tailscale: { installed: true, enabled: false, fromEnv: false, users: [], ...tailscale },

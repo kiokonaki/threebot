@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-// Writes a release's notes the way T3 Code's scripts/generate-release-notes.ts does, with highlights a
-// person writes instead of a model's:
-//
-//   **v0.1.7** · 23 changes from 4 contributors
-//
-//   - **Label.** One sentence.
-//
-//   ### Plus 12 more changes.
-//
-//   <details>
-//   <summary>Full changelog</summary>
-//
-//   (GitHub's "What's Changed" and "New Contributors")
-//
-//   </details>
-//
-// Usage (docs/self-hosting.md, "Releases"):
-//   node scripts/release-notes.mts <previous tag> <new tag> [--highlights highlights.md] [--target <ref>] [--repo owner/name] [--out notes.md]
-//
-// It asks GitHub (through `gh`) for the generated notes between the two tags and for each PR's author,
-// so the counts skip bots. The app (web/src/lib/releaseNotes.ts) reads this format.
 import { execFileSync } from "node:child_process";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -32,11 +11,9 @@ export interface Change { title: string; login: string; number: number | null; u
 export interface Author { login: string; bot: boolean }
 export interface Highlight { label: string; detail: string; prs: number[] }
 
-/** Accounts that are apps rather than people, when GitHub's answer doesn't say. */
 const KNOWN_BOTS = new Set(["dependabot", "renovate", "github-actions", "copilot", "copilot-swe-agent", "imgbot", "allcontributors", "snyk-bot", "greenkeeper"]);
 export const looksLikeBot = (login: string) => /\[bot\]$/i.test(login) || KNOWN_BOTS.has(login.toLowerCase());
 
-/** The `* title by @login in <url>` lines of GitHub's generated notes, in order. */
 export function readChanges(generated: string): Change[] {
   const changes: Change[] = [];
   let inChanges = true;
@@ -52,7 +29,6 @@ export function readChanges(generated: string): Change[] {
   return changes;
 }
 
-/** People who authored a change: one each, bots left out. `authors` is GitHub's answer per PR number. */
 export function countContributors(changes: Change[], authors: ReadonlyMap<number, Author> = new Map()): number {
   const people = new Set<string>();
   for (const change of changes) {
@@ -64,11 +40,6 @@ export function countContributors(changes: Change[], authors: ReadonlyMap<number
   return people.size;
 }
 
-/**
- * The highlights file: one `- **Label.** One sentence.` bullet each, at most seven. A bullet can end with
- * the PRs it covers, `(#12, #14)`; they're left out of the notes and those PRs out of "Plus N more".
- * Anything that isn't a bullet (a title, a comment) is ignored.
- */
 export function readHighlights(text: string): Highlight[] {
   const highlights: Highlight[] = [];
   for (const raw of text.split(/\r?\n/)) {
@@ -88,11 +59,6 @@ export function readHighlights(text: string): Highlight[] {
   return highlights;
 }
 
-/**
- * "### Plus N more …" for the changes no highlight covers. Highlights that name their PRs cover those;
- * otherwise each highlight counts as one change. The kind follows T3 Code's wording when every
- * remaining title is a conventional `fix:` or `perf:`, and is "changes" otherwise.
- */
 export function formatFooter(changes: Change[], highlights: Highlight[]): string | null {
   const named = new Set(highlights.flatMap((h) => h.prs));
   const remaining = named.size ? changes.filter((c) => c.number === null || !named.has(c.number)) : changes.slice(Math.min(highlights.length, changes.length));
@@ -113,7 +79,6 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 export const formatHeader = (version: string, changes: number, contributors: number) =>
   `**v${version.replace(/^v/, "")}** · ${plural(changes, "change")} from ${plural(contributors, "contributor")}`;
 
-/** The whole release body. */
 export function buildReleaseNotes({ version, generated, highlights = [], authors = new Map() }: { version: string; generated: string; highlights?: Highlight[]; authors?: ReadonlyMap<number, Author> }): string {
   const changes = readChanges(generated);
   const header = formatHeader(version, changes.length, countContributors(changes, authors));
@@ -126,13 +91,11 @@ export function buildReleaseNotes({ version, generated, highlights = [], authors
 type Gh = (args: string[]) => string;
 const gh: Gh = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
 
-/** GitHub's generated notes between two tags, the same text `gh release create --generate-notes` writes. */
 export function generatedNotes({ repo, tag, previousTag, target, run = gh }: { repo: string; tag: string; previousTag: string; target?: string; run?: Gh }): string {
   const args = ["api", `repos/${repo}/releases/generate-notes`, "-f", `tag_name=${tag}`, "-f", `previous_tag_name=${previousTag}`, ...(target ? ["-f", `target_commitish=${target}`] : []), "--jq", ".body"];
   return run(args);
 }
 
-/** Each PR's author, asked 50 PRs at a time, so a bot account says it's one. */
 export function pullRequestAuthors({ repo, numbers, run = gh }: { repo: string; numbers: number[]; run?: Gh }): Map<number, Author> {
   const [owner, name] = repo.split("/");
   const authors = new Map<number, Author>();
@@ -176,7 +139,6 @@ export function main(argv: string[], run: Gh = gh): string {
   const authors = pullRequestAuthors({ repo, numbers: changes.flatMap((c) => c.number ?? []), run });
   const body = buildReleaseNotes({ version: tag, generated, highlights, authors });
   if (flags.out) {
-    // Write next to it, then rename: `gh release edit --notes-file` never reads half a file.
     writeFileSync(`${flags.out}.tmp`, body);
     renameSync(`${flags.out}.tmp`, flags.out);
   } else process.stdout.write(body);

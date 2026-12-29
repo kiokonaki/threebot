@@ -17,7 +17,6 @@ const sampleBots: MentionBot[] = [
 
 test("mentionSuggestions filters case-insensitively, ranks startsWith before includes, and excludes hidden bots", () => {
   const res = mentionSuggestions("alph", sampleBots);
-  // "Alpha" starts with "alph"; "Ralph" includes "alph"; "Hidden Bot" is hidden
   assert.equal(res.length, 2);
   assert.equal(res[0].name, "Alpha");
   assert.equal(res[1].name, "Ralph");
@@ -40,7 +39,6 @@ test("mentionSuggestions caps at 8 and sorts alphabetically", () => {
   assert.equal(res[7].name, "Bot H");
 });
 
-// Apply the edit the composer makes when a Bot is picked.
 const pick = (draft: string, cursor: number, bot: MentionBot) => {
   const edit = mentionEdit(draft, cursor, bot);
   return { value: draft.slice(0, edit.from) + edit.insert + draft.slice(edit.to), cursor: edit.from + edit.insert.length };
@@ -63,9 +61,7 @@ test("activeMentionQuery detects completed mention and closes", () => {
 });
 
 test("activeMentionQuery closes once the mention is complete and prose follows", () => {
-  // After "@Bolt " the user is writing prose: the menu has nothing to offer.
   assert.equal(activeMentionQuery("@Bolt please review", 20, [{ slug: "bolt", name: "Bolt", label: "" }]), null);
-  // But if what they typed can still grow into another visible name, it stays open.
   const bots: MentionBot[] = [
     { slug: "max", name: "Max", label: "" },
     { slug: "max-power", name: "Max Power", label: "" },

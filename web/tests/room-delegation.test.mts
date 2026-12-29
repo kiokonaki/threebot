@@ -6,8 +6,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, test } from "node:test";
 import { buildOnce, entryChunk } from "./support.mts";
 
-// `roomDelegation` reads the shared pure rules in `server/room-lines.mts`, so bundle it the way the
-// other room tests do instead of asking Node to resolve the app's module graph.
 const source = fileURLToPath(new URL("../src/lib/roomDelegation.ts", import.meta.url));
 const bundle = await buildOnce({
   configFile: false,
@@ -85,14 +83,11 @@ test("roomLines withholds the progress note while the member is still working", 
       subagents: { "sub-a": agent("running") },
     },
   };
-  // The room has not closed this member's part yet: no status on the turn's run.
   const openTurns = [{ ...turn([{ slug: "alpha", runId: "run-1", at: "2026-01-01T00:00:05.000Z" }]), status: "running" }];
   assert.deepEqual(roomLines(members, openTurns, threadData), []);
 });
 
 test("roomLines renders a closed run even when the browser never saw the wake-up run", () => {
-  // The room says the part is done; the live view may only hold the dispatch run (a wake-up run's
-  // events can be missed). The line must still come from the chain's items.
   const threadData = {
     "thread-a": {
       items: settledThread["thread-a"].items,
@@ -111,7 +106,6 @@ test("roomLines reads the line through the wake-up run once the child finished",
   assert.equal(lines[0].text, "Informe final");
   assert.equal(lines[0].runId, "run-1", "the room's run id, not the wake-up run");
   assert.equal(lines[0].pass, false);
-  // A wake-up that passes never promotes the acknowledgement.
   const passing = {
     "thread-a": {
       items: { ack: assistant("ack", "run-1", "En marcha"), child: child("completed", "2026-01-01T00:00:29.000Z"), note: notification("run-2"), report: assistant("report", "run-2", "(pass)") },
@@ -131,7 +125,6 @@ test("delegatedRows keeps the tasks with their harness and model, after the line
   assert.equal(rows[0].tasks[0].driver, "antigravity");
   assert.equal(rows[0].tasks[0].model, "gemini-4-argon");
   assert.equal(rows[0].at, "2026-01-01T00:00:31.000Z", "the card sits after the member's line");
-  // A member with no thread, or a run with no delegation, adds nothing.
   assert.deepEqual(delegatedRows(members, turns, {}), []);
   const plain = { "thread-a": { items: { ack: assistant("ack", "run-1", "Hola") }, runs, subagents: {} } };
   assert.deepEqual(delegatedRows(members, turns, plain), []);

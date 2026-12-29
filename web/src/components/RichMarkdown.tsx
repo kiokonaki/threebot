@@ -46,7 +46,6 @@ function RichPre(props: ComponentPropsWithoutRef<"pre"> & ExtraProps) {
   return <MarkdownCodeBlock {...props} />;
 }
 
-/** Drop-in message renderer. Caller retains workspace/link/image navigation. */
 export function RichMarkdown({ children, bots = [], components, urlTransform }: RichMarkdownProps) {
   return <ReactMarkdown
     skipHtml

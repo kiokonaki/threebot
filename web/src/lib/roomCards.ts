@@ -18,12 +18,6 @@ type ThreadSlice = {
   requests?: Record<string, RuntimeRequest>;
 };
 
-/**
- * The pending requests a member is waiting on, ready to render inline in the room. A resolved card
- * is left out: the member's reply is the room line, and replaying old cards would clutter the room.
- * When `knownRuns` is given, a card from a run the room never recorded (a message sent directly in
- * the member's thread) is left out too.
- */
 export function roomCards(
   room: Pick<RoomView, "members"> | null,
   threadData: Record<string, ThreadSlice>,

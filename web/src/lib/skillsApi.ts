@@ -1,7 +1,6 @@
 import { isRecord, providerRecords } from "./providerData";
 import { workspaceClient } from "./workspaceTransport";
 export type ProviderSkill = { key: string; provider: string; name: string; title: string; description: string; enabled: boolean; invocable: boolean; scope: string; cwd: string | null };
-/** Use only an exact workspace snapshot when present; never another Bot's snapshot. */
 export function parseSkills(value: unknown, cwd: string | null): ProviderSkill[] {
   return providerRecords(value).flatMap((provider) => {
     if (typeof provider.instanceId !== "string" || typeof provider.displayName !== "string") return [];
@@ -16,7 +15,6 @@ export function parseSkills(value: unknown, cwd: string | null): ProviderSkill[]
   });
 }
 
-/** Refreshes discovery only; model rediscovery is explicitly disabled. */
 export async function refreshWorkspaceSkills(instanceId: string, cwd: string, threadId: string | null = null) {
   return workspaceClient(threadId).call<unknown>("server.refreshProviders", { instanceId, cwd, refreshModels: false, workspaceSnapshotsOnDemand: true });
 }

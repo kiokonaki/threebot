@@ -10,7 +10,6 @@ export interface MentionMenuProps {
   onPick: (bot: MentionBot) => void;
   onHover?: (index: number) => void;
   hint?: string;
-  /** The listbox id; each option gets `${id}-opt-${index}` for aria-activedescendant. */
   id?: string;
 }
 

@@ -7,13 +7,11 @@ import type { LibraryResource } from "../lib/workspaceLinks";
 import { workspaceClient } from "../lib/workspaceTransport";
 import "./ImageViewer.css";
 
-/** One image the viewer can show: a signed T3 resource (signed afresh on view and on Open/Download) or a remote https URL. */
 export type ViewerImage = { key: string; alt: string; resource?: LibraryResource; download?: LibraryResource; src?: string; name?: string };
 
 type Gallery = { register: (element: HTMLElement, image: ViewerImage) => () => void; open: (element: HTMLElement) => void };
 const MessageImagesContext = createContext<Gallery | null>(null);
 
-/** Groups the images of one chat message, in document order, so the viewer can move between them. */
 export function MessageImages({ children }: { children: ReactNode }) {
   const parent = useContext(MessageImagesContext);
   const images = useRef(new Map<HTMLElement, ViewerImage>());
@@ -30,10 +28,8 @@ export function MessageImages({ children }: { children: ReactNode }) {
   return <MessageImagesContext value={gallery}>{children}{open && <ImageViewer images={open.images} initialIndex={open.index} onClose={() => setOpen(null)} />}</MessageImagesContext>;
 }
 
-/** Register a tappable image with its message's gallery (or show it alone when there is none). */
 export function useOpenImage(image: ViewerImage | null) {
   const gallery = useContext(MessageImagesContext);
-  // A state ref: the thumbnail may mount after the image is known (once its signed URL arrives).
   const [element, ref] = useState<HTMLElement | null>(null);
   const [alone, setAlone] = useState(false);
   const imageKey = image ? JSON.stringify(image) : null;
@@ -62,10 +58,6 @@ async function signedUrl(resource: LibraryResource, scopeThreadId: string | null
   return url;
 }
 
-/**
- * Full-screen image viewer. Zoom by pinch, double-tap, wheel or trackpad; pan by dragging; swipe or arrow keys
- * between images; close with Esc, ✕, a backdrop tap or Back (it owns one history entry while open).
- */
 export function ImageViewer({ images, initialIndex, onClose, scopeThreadId = null }: { images: ViewerImage[]; initialIndex: number; onClose: () => void; scopeThreadId?: string | null }) {
   const [index, setIndex] = useState(() => Math.min(Math.max(initialIndex, 0), images.length - 1));
   const image = images[index];
@@ -83,8 +75,6 @@ export function ImageViewer({ images, initialIndex, onClose, scopeThreadId = nul
   close.current = onClose;
   const many = images.length > 1;
 
-  // Back closes the viewer: it pushes one entry and closes when that entry is popped. Closing any other way pops it.
-  // The token survives StrictMode's effect replay, so development does not push twice or close itself.
   const entry = useRef<{ token: string; timer?: number } | null>(null);
   useEffect(() => {
     if (entry.current?.timer !== undefined) { window.clearTimeout(entry.current.timer); entry.current.timer = undefined; }
@@ -111,7 +101,6 @@ export function ImageViewer({ images, initialIndex, onClose, scopeThreadId = nul
 
   useEffect(() => { setView(REST); setActionError(false); }, [index]);
 
-  // Sign the shown image afresh: signed URLs expire, and the inline copy may be old.
   const resourceKey = JSON.stringify(image.resource ?? null);
   useEffect(() => {
     if (!image.resource) { setState(image.src ? { kind: "ready", url: image.src } : { kind: "error" }); return; }
@@ -119,13 +108,11 @@ export function ImageViewer({ images, initialIndex, onClose, scopeThreadId = nul
     setState({ kind: "loading" });
     const resource = image.resource;
     promptly(() => signedUrl(resource, scopeThreadId))
-      // Offline, the picture this device kept is drawn instead; opening or downloading the original still signs.
       .catch(async (error) => { const key = assetKey(resource as unknown as Record<string, unknown>, scopeThreadId ?? undefined); const copy = key ? await localAssetUrl(key) : null; if (copy) return copy; throw error; })
       .then((url) => { if (live) setState({ kind: "ready", url }); }).catch(() => { if (live) setState({ kind: "error" }); });
     return () => { live = false; };
   }, [resourceKey, image.src, attempt, scopeThreadId]);
 
-  // Focus, Escape, arrows and a Tab trap, only while this is the top dialog.
   useEffect(() => {
     const previous = document.activeElement;
     panel.current?.querySelector<HTMLElement>("[data-viewer-close]")?.focus();
@@ -146,7 +133,6 @@ export function ImageViewer({ images, initialIndex, onClose, scopeThreadId = nul
     return () => { window.removeEventListener("keydown", onKey); if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true }); };
   }, [go, requestClose]);
 
-  /** Keep the zoomed image covering the stage instead of sliding away. */
   const clamp = useCallback((next: View): View => {
     const scale = Math.min(Math.max(next.scale, 1), MAX_SCALE);
     if (scale <= 1.001) return REST;
@@ -156,7 +142,6 @@ export function ImageViewer({ images, initialIndex, onClose, scopeThreadId = nul
     const maxX = Math.max(0, (width * scale - box.width) / 2); const maxY = Math.max(0, (height * scale - box.height) / 2);
     return { scale, x: Math.min(Math.max(next.x, -maxX), maxX), y: Math.min(Math.max(next.y, -maxY), maxY) };
   }, []);
-  /** Zoom to `scale` keeping the image point under (clientX, clientY) in place. */
   const zoomAt = useCallback((from: View, scale: number, clientX: number, clientY: number): View => {
     const box = stage.current?.getBoundingClientRect();
     const px = box && Number.isFinite(clientX) ? clientX - box.left - box.width / 2 : 0; const py = box && Number.isFinite(clientY) ? clientY - box.top - box.height / 2 : 0;
@@ -167,7 +152,6 @@ export function ImageViewer({ images, initialIndex, onClose, scopeThreadId = nul
   useEffect(() => {
     const element = stage.current;
     if (!element) return;
-    // React's wheel listener is passive; zooming must stop the page from scrolling.
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const from = viewRef.current;
@@ -187,8 +171,7 @@ export function ImageViewer({ images, initialIndex, onClose, scopeThreadId = nul
   };
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || (event.target as Element).closest("button")) return;
-    // Capture keeps a drag going outside the stage; it is optional, and throws for pointers the browser no longer tracks.
-    try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* keep the gesture without capture */ }
+    try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch {  }
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     setGesturing(true);
     if (pointers.current.size === 2) pinchStart();
@@ -234,11 +217,9 @@ export function ImageViewer({ images, initialIndex, onClose, scopeThreadId = nul
     } else lastTap.current = { at: now, x: event.clientX, y: event.clientY };
   };
 
-  /** Open or download with a URL signed now: the one on screen may have expired. */
   const act = async (mode: "open" | "download") => {
     setActionError(false);
     if (!image.resource) { if (image.src) window.open(image.src, "_blank", "noopener,noreferrer"); return; }
-    // Open the tab inside the click so pop-up blockers allow it, then point it at the fresh URL.
     const tab = mode === "open" ? window.open("", "_blank") : null;
     try {
       const url = await signedUrl(mode === "download" ? image.download ?? image.resource : image.resource, scopeThreadId);
@@ -270,12 +251,10 @@ export function ImageViewer({ images, initialIndex, onClose, scopeThreadId = nul
         {state.kind === "error" && <div role="alert" className="image-viewer-note"><p>Couldn't open this image. It may be unavailable or access may have expired.</p><button type="button" className="image-viewer-retry" onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>}
         {state.kind === "ready" && <img ref={picture} key={state.url} src={state.url} alt={image.alt} draggable={false} className="image-viewer-image" data-gesturing={gesturing ? "" : undefined}
           style={{ transform: `translate3d(${view.x + swipe}px, ${view.y}px, 0) scale(${view.scale})` }} onError={() => {
-            // A signed picture that will not load (offline, expired) is drawn from this device's copy once.
             const key = image.resource && state.url.startsWith("/t3/") ? assetKey(image.resource as unknown as Record<string, unknown>, scopeThreadId ?? undefined) : null;
             const failed = state.url;
             const stillShowing = (current: { kind: string; url?: string }) => current.kind === "ready" && current.url === failed;
             if (!key) return setState((current) => stillShowing(current) ? { kind: "error" } : current);
-            // Applied only if this image is still the one on screen: the user may have moved on meanwhile.
             void localAssetUrl(key).then((copy) => setState((current) => stillShowing(current) ? (copy ? { kind: "ready", url: copy } : { kind: "error" }) : current));
           }} />}
         {many && <>

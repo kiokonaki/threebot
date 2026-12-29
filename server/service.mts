@@ -1,6 +1,3 @@
-﻿// The gateway as a background service, like T3 Code's: a launchd agent on macOS and a systemd user
-// unit on Linux. It runs `threebot serve` from the `current` runtime link (or a source checkout),
-// so an update only swaps the link and restarts the service.
 import { existsSync, realpathSync } from "node:fs";
 import { promises as fs } from "node:fs";
 import { homedir, userInfo } from "node:os";
@@ -12,10 +9,6 @@ export const SYSTEMD_UNIT = "threebot.service";
 
 const xml = (value: string) => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/**
- * The node to run: the PATH entry that is this same node (/opt/homebrew/bin/node), not the
- * versioned folder it resolves to, which disappears when Homebrew or nvm upgrades Node.
- */
 export function stableNode(execPath: string = process.execPath, pathEnv: string = process.env.PATH ?? ""): string {
   const real = (p: string) => { try { return realpathSync(p); } catch { return null; } };
   const target = real(execPath);
@@ -29,9 +22,7 @@ export function stableNode(execPath: string = process.execPath, pathEnv: string 
   return execPath;
 }
 
-/** Everything a service needs to know: what to run, with which environment, and where logs go. */
 export function serviceSpec({ node = stableNode(), cli, home, pathEnv = process.env.PATH ?? "", label = LAUNCHD_LABEL, unit = SYSTEMD_UNIT }: { node?: string; cli: string; home: string; pathEnv?: string; label?: string; unit?: string }) {
-  // A service starts with a bare PATH; keep the user's, so `t3`, `tailscale` and `cloudflared` are found.
   const baseDirs = process.platform === "win32" ? [] : ["/usr/local/bin", "/usr/bin", "/bin"];
   const dirs = [...new Set([path.dirname(node), ...pathEnv.split(path.delimiter).filter(Boolean), ...baseDirs])];
   return { node, cli, home, label, unit, env: { PATH: dirs.join(path.delimiter), THREEBOT_HOME: home, THREEBOT_SERVICE: "1" }, log: path.join(home, "logs", "gateway.log") };
@@ -99,13 +90,8 @@ export function serviceFile(spec: ServiceSpec, platform: NodeJS.Platform = proce
 export const serviceSupported = (platform = process.platform) => platform === "darwin" || platform === "linux" || platform === "win32";
 const domain = () => `gui/${userInfo().uid}`;
 
-/** The task name older Windows installs used; `up` removes it so the two never fight over the port. */
 export const WINDOWS_TASK_NAME = "ThreebotGateway";
 
-/**
- * Windows starts the gateway from the per-user Startup folder, not Task Scheduler: creating a task
- * needs an elevated token on locked-down machines, and a portable app must never ask for that.
- */
 export function windowsRunnerPath(spec: ServiceSpec): string {
   return path.join(spec.home, "threebot-serve.cmd");
 }
@@ -120,7 +106,6 @@ export function windowsRunnerScript(spec: ServiceSpec): string {
 export const windowsPidPath = (spec: ServiceSpec) => path.join(spec.home, "gateway.pid");
 const comspecPath = () => process.env.ComSpec || path.join(process.env.SystemRoot || "C:\\Windows", "System32", "cmd.exe");
 
-/** `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`, where Windows runs a shortcut at logon. */
 export function windowsStartupDir(env: NodeJS.ProcessEnv = process.env): string {
   const appData = env.APPDATA || path.join(homedir(), "AppData", "Roaming");
   return path.join(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
@@ -128,7 +113,6 @@ export function windowsStartupDir(env: NodeJS.ProcessEnv = process.env): string 
 
 export const windowsStartupShortcut = (spec: ServiceSpec) => path.join(windowsStartupDir(), "Threebot Gateway.lnk");
 
-/** A .lnk pointing at a command, written through WScript.Shell (no extra dependency, no elevation). */
 export async function createWindowsShortcut({ lnk, target, args = "", workdir, icon, description }: { lnk: string; target: string; args?: string; workdir?: string; icon?: string; description?: string }, exec: typeof run = run): Promise<string> {
   const q = (value: string) => `'${String(value).replace(/'/g, "''")}'`;
   const lines = [
@@ -153,7 +137,6 @@ export async function createWindowsShortcut({ lnk, target, args = "", workdir, i
   return lnk;
 }
 
-/** Start the runner detached, with no console window, so `up` can return and the app keeps running. */
 export async function startWindowsGateway(spec: ServiceSpec): Promise<void> {
   const runner = windowsRunnerPath(spec);
   if (!existsSync(runner)) throw new Error(`Threebot's runner script is missing: ${runner}`);
@@ -167,7 +150,7 @@ export async function startWindowsGateway(spec: ServiceSpec): Promise<void> {
 
 export async function stopWindowsGateway(spec: ServiceSpec, exec: typeof run = run): Promise<void> {
   let pid = NaN;
-  try { pid = Number((await fs.readFile(windowsPidPath(spec), "utf8")).trim()); } catch { /* never started */ }
+  try { pid = Number((await fs.readFile(windowsPidPath(spec), "utf8")).trim()); } catch {  }
   if (Number.isFinite(pid) && pid > 0) await exec("taskkill", ["/PID", String(pid), "/F"]).catch(() => {});
   await fs.rm(windowsPidPath(spec), { force: true });
 }

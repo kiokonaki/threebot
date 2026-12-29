@@ -10,20 +10,15 @@ import { MessageChannel } from "node:worker_threads";
 import avatarConfig from "../../server/avatar-config.json" with { type: "json" };
 import { fileURLToPath } from "node:url";
 
-// React act's browser fallback creates Node message ports in this bundled test.
-// Track and close them after the suite so the runner can exit normally.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel {
   constructor() { super(); channels.push(this); }
 };
 
-// Real React DOM, generic fixtures, and no live server or browser. happy-dom has
-// no layout engine: the CSS test proves declared constraints, not device layout.
 const window = domWindow(new Window({ url: "http://settings.test", width: 390, height: 844, settings: { device: { prefersReducedMotion: "reduce" } } }));
 for (const key of ["window", "document", "navigator", "HTMLElement", "Element", "Node", "Event", "MouseEvent", "KeyboardEvent", "localStorage", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver", "IntersectionObserver"]) Object.defineProperty(globalThis, key, { configurable: true, value: window[key] });
 globalThis.getComputedStyle = window.getComputedStyle.bind(window);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-// Layout stand-in: visible elements have one 32×32 box (happy-dom does no layout).
 window.HTMLElement.prototype.getClientRects = function (this: HTMLElement) { return (this.hidden ? [] : [{ width: 32, height: 32 }]) as unknown as DOMRectList; };
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 const bundle = await buildOnce({
@@ -72,7 +67,6 @@ afterEach(async () => { await act(async () => root.unmount()); document.body.rep
 const render = async (element = h(SettingsDialog)) => act(async () => root.render(element));
 const click = async (el) => { assert.ok(el, "control exists"); await act(async () => el.click()); };
 const button = (text, scope: ParentNode = document) => [...scope.querySelectorAll("button")].find((el) => el.textContent.trim() === text);
-// Controls by accessible name; pass the element type when the test reads more than HTMLElement has.
 const labeled = <T extends Element = HTMLElement,>(label, scope: ParentNode = document) => scope.querySelector<T>(`[aria-label="${label}"]`);
 const key = async (el, key, extra = {}) => act(async () => el.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...extra })));
 const input = async (el, value) => act(async () => {
@@ -217,18 +211,15 @@ test("a custom colour previews live while it is picked and is saved, and remembe
   const hex = document.querySelector<HTMLInputElement>(".color-picker-hex input");
   const fill = () => document.querySelector<SVGSVGElement>(".avatar-editor-preview svg").querySelector("path[mask], g[data-figure] > path").getAttribute("fill");
   assert.equal(hex.value, avatarConfig.colors.teal.slice(1).toUpperCase(), "starts from the current colour");
-  // Keyboard: Home on the hue is red, End on the area is full saturation, PageUp full brightness.
   await key(hue, "Home"); await key(area, "End"); await key(area, "PageUp");
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
   assert.equal(hex.value, "FF0000");
   assert.equal(fill(), "#ff0000", "the big preview follows");
   assert.equal(labeled("Custom colour #FF0000").getAttribute("aria-pressed"), "true");
-  // Typing six digits applies; three apply on Enter; a bad value reverts on blur.
   await input(hex, "3fa7d6");
   assert.equal(fill(), "#3fa7d6");
   await input(hex, "zz"); await act(async () => { hex.dispatchEvent(new window.FocusEvent("blur", { bubbles: false })); hex.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })); });
   assert.equal(hex.value, "3FA7D6");
-  // Pasting "#rgb" anywhere in the picker.
   await act(async () => {
     const event = new window.Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: { getData: () => string } };
     event.clipboardData = { getData: () => " #F3A ", files: [] } as never;
@@ -245,15 +236,12 @@ test("a custom colour previews live while it is picked and is saved, and remembe
   assert.equal(labeled("Custom colour #FF33AA").getAttribute("aria-pressed"), "true");
   await click(labeled("Custom colour #FF33AA"));
   assert.equal(labeled("#ff33aa").getAttribute("aria-pressed"), "true", "a recent colour");
-  // A picked colour that is exactly a swatch is stored by its name.
   const field = document.querySelector<HTMLInputElement>(".color-picker-hex input");
   await input(field, avatarConfig.pickerColors.find((c) => c.id === "blue").value);
   assert.equal(labeled("blue").getAttribute("aria-pressed"), "true");
-  // Except black, whose swatch turns white in dark mode: a picked #000000 stays black.
   await input(field, "000000");
   assert.equal(labeled("black").getAttribute("aria-pressed"), "false");
   assert.equal(labeled("Custom colour #000000").getAttribute("aria-pressed"), "true");
-  // Escape cancels a half-typed value instead of committing it.
   await act(async () => field.focus());
   await input(field, "abc");
   await key(field, "Escape");
@@ -276,7 +264,6 @@ test("near-white and near-black fills get an outline, painted eyes and visible i
     assert.match(svg.style.getPropertyValue("--fg"), /light-dark\(/, `${fill}: overlay ink`);
     character.destroy(); svg.remove();
   }
-  // A mid colour keeps cut-out eyes and no outline.
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg") as SVGSVGElement;
   document.body.append(svg);
   const character = createCharacter(svg, { shape: "ball", state: "idle", fill: "#3fa7d6", size: 64 });
@@ -320,7 +307,6 @@ test("T3 plays every engine state, folding into a glowing planet with sky-toned 
 test("reduced-motion T3 stays still and switching editions cleans up the skin and eye masks", () => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   host.append(svg);
-  // A mid fill: a near-white one paints its eyes instead of cutting them out.
   const props = { shape: "t3", fill: "#1084fe", state: "idle", size: 184 };
   const player = new AvatarPlayer(svg, props);
   try {
@@ -358,7 +344,6 @@ test("T3 puffs billow independently, the pointer ploughs a wake, and clouds spri
   const fieldsBefore = [...resting.svg.querySelectorAll('[data-layer^="stars-"]')].map(el => el.getAttribute("opacity"));
   const stepBoth = seconds => { resting.advance(seconds); following.advance(seconds); };
   try {
-    // Aimed at the near bank's largest lobe, left of the valley.
     following.character.setGazeTarget({ x: 37, y: 140 }); stepBoth(1.5);
     const displacements = puffs.map((name, i) => position(resting.svg, name).map((v, axis) => (v - before[i][axis]).toFixed(2)).join(","));
     assert.ok(new Set(displacements).size === puffs.length, "every puff must move on its own");
@@ -487,7 +472,6 @@ test("profile avatar Done publishes the confirmed choice and keeps failures retr
   assert.deepEqual(requests.filter(request => request.method === "PUT").map(request => JSON.parse(request.body)), [{ shape: "sphere", color: "blue", avatarImage: null }, { shape: "sphere", color: "blue", avatarImage: null }]);
 });
 
-// Three drawn looks with distinct bodies, so the preview's outline says which one it shows.
 const look = (id, name, path) => ({ version: 1, id, name, body: { path }, eyes: { x: 50, y: 50, spacing: 15, scale: 1 } });
 const savedLook = look("own-saved", "Saved", "M32 12 C56 6 86 16 88 42 C90 68 72 90 48 90 C24 90 10 72 12 50 C14 30 18 16 32 12 Z");
 const drawnLooks = [look("drawn-1", "Tall", "M50 10 C72 10 88 22 88 38 L82 42 C84 68 70 90 50 90 C30 90 16 68 18 42 L12 38 C12 22 28 10 50 10 Z"), look("drawn-2", "Round", "M50 14 C74 14 90 30 90 54 C90 76 74 88 50 88 C26 88 10 76 10 54 C10 30 26 14 50 14 Z")];
@@ -498,7 +482,6 @@ test("the editor previews the selected drawing on the left, with one selection a
     const drawing = { description: "a cat", options: drawnLooks.map((definition) => ({ status: "ready", definition })) };
     let closed = 0;
     await render(h(AvatarEditorDialog, { initial, shared: [savedLook], draw: { drawing, start() {}, retry() {}, discard() {} }, onSave: async () => assert.fail("nothing is saved without Use or Done"), onClose: () => { closed++; } }));
-    // Each look's scene carries an id made from its outline.
     const scene = (el) => el.querySelector("[data-avatar-scene]").getAttribute("data-avatar-scene");
     const preview = () => scene(document.querySelector(".avatar-editor-preview"));
     const selected = () => [...document.querySelectorAll('.avatar-drawn [aria-pressed="true"]')].map((el) => el.getAttribute("aria-label"));
@@ -507,19 +490,16 @@ test("the editor previews the selected drawing on the left, with one selection a
       const html = scene([...document.querySelectorAll(".avatar-editor-preview")].at(-1)); await act(async () => r.unmount()); probe.remove(); return html; };
     const [saved, tall, round] = [await show(savedLook), await show(drawnLooks[0]), await show(drawnLooks[1])];
     assert.notEqual(saved, tall); assert.notEqual(tall, round);
-    // A finished drawing is the one selection, and the big avatar shows it.
     assert.deepEqual(selected(), ["Option 1 of 2: Tall"]);
     assert.equal(preview(), tall);
     await click(labeled("Option 2 of 2: Round"));
     assert.deepEqual(selected(), ["Option 2 of 2: Round"]);
     assert.equal(preview(), round);
-    // Picking the saved look moves the one selection back to it.
     await click(labeled("Saved"));
     assert.deepEqual(selected(), ["Saved"]);
     assert.equal(preview(), saved);
     await click(labeled("Option 1 of 2: Tall"));
     assert.equal(preview(), tall);
-    // The small preview rests with open eyes, cut out in an opaque surface colour, never the translucent hover tint.
     const card = document.querySelector(".avatar-draw-preview");
     assert.equal(card.querySelector("[data-avatar-state]").getAttribute("data-avatar-state"), "idle");
     assert.doesNotMatch(style.textContent.match(/\.avatar-draw-preview \{[^}]*\}/)[0], /--bot-eye-bg/);
@@ -529,7 +509,6 @@ test("the editor previews the selected drawing on the left, with one selection a
   } finally { style.remove(); }
 });
 
-// On a phone, Bot details show Edit, which opens Edit Bot; its avatar editor must offer drawing too.
 test("Edit Bot's avatar editor offers Draw a new object and names the drawing model, which Change opens in Settings", async () => {
   const luna = { instanceId: "codex", driver: "codex", displayName: "Codex", enabled: true, status: "ready", models: [{ slug: "gpt-6-luna", name: "GPT-6 Luna" }] };
   useApp.setState({ bots: { example: { ...avatarBot, projectId: "project-example" } }, providers: [luna], dialog: { kind: "rename-bot", slug: "example" } });

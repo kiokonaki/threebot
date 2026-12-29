@@ -31,7 +31,6 @@ test("adding keeps the user's text and appends one block", () => {
   const next = withChatPermissions("# My rules\n\nBe brief.\n", true);
   assert.equal(next, `# My rules\n\nBe brief.\n\n${CHAT_PERMISSIONS_BLOCK}\n`);
   assert.equal(withChatPermissions("", true), `${CHAT_PERMISSIONS_BLOCK}\n`);
-  // Idempotent.
   assert.equal(withChatPermissions(next, true), next);
 });
 
@@ -55,7 +54,6 @@ test("a stray start marker without an end never swallows the user's text", () =>
   assert.equal(withoutBlock(stray), stray);
   const next = withChatPermissions(stray, true);
   assert.match(next, /Important user text\./);
-  // Turning it off again removes only the well-formed block.
   assert.equal(withChatPermissions(next, false), stray);
 });
 
@@ -71,7 +69,6 @@ test("applyChatPermissions writes, rewrites and cleans up real files", async () 
     assert.deepEqual(first.map((r) => r.changed), [true, true]);
     assert.equal(await readFile(codex, "utf8"), `${CHAT_PERMISSIONS_BLOCK}\n`);
     assert.equal(await readFile(claude, "utf8"), `# Claude rules\n\n${CHAT_PERMISSIONS_BLOCK}\n`);
-    // Windows has no POSIX permission bits to keep.
     if (process.platform !== "win32") assert.equal((await stat(claude)).mode & 0o777, 0o600);
 
     const again = await applyChatPermissions(true, [codex, claude]);
@@ -82,7 +79,6 @@ test("applyChatPermissions writes, rewrites and cleans up real files", async () 
     await assert.rejects(stat(codex), { code: "ENOENT" });
     assert.equal(await readFile(claude, "utf8"), "# Claude rules\n");
 
-    // Off with no file creates nothing.
     const none = await applyChatPermissions(false, [codex]);
     assert.deepEqual(none, [{ file: codex, changed: false }]);
     await assert.rejects(stat(codex), { code: "ENOENT" });

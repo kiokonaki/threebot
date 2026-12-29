@@ -27,7 +27,6 @@ const bundle = await buildOnce({
       export { createElement } from "react";
       export { renderToStaticMarkup } from "react-dom/server";
     ` : undefined,
-    // Exercise the real components without making their implementation public app APIs.
     transform: (code, id) => isModule(id, chatPath)
       ? { code: code + "\nexport { Composer, AttachmentList };", map: null }
       : undefined,
@@ -38,11 +37,9 @@ const bundle = await buildOnce({
 const entry = entryChunk(bundle);
 assert.ok(entry);
 const drafts = new Map();
-// Server-render stand-ins: the Composer reads only these members of the browser globals.
 type BrowserWindow = typeof globalThis.window;
 globalThis.localStorage = { getItem: (key) => drafts.get(key) ?? null } as Partial<Storage> as Storage;
 globalThis.window = {} as BrowserWindow;
-// React's Node server renderer uses createRequire(import.meta.url), which needs a file URL.
 const temporary = await mkdtemp(join(tmpdir(), "bot-mobile-chat-test-"));
 let loaded;
 try {
@@ -86,7 +83,7 @@ test("mobile tapping enables editing, then overlay restoration is rejected", () 
   assert.equal(target.readOnly, false);
   behavior.onBlur(target);
   assert.equal(target.readOnly, true, "closing the keyboard rearms tap-only editing");
-  behavior.onFocus(target); // Modal/BotExchange restoring previousFocus.focus().
+  behavior.onFocus(target);
   assert.equal(target.readOnly, true);
   assert.equal(target.blurCalls, 1);
   behavior.onPointerDown(target);
@@ -170,8 +167,6 @@ function input(markup, label) {
 }
 
 test("mobile attachment actions render distinct native library, camera and file semantics", () => {
-  // The menu itself is opened by a tap in mobile-composer.test; the inputs are always mounted so a
-  // picker's result still arrives after the menu closes.
   const markup = picker(true);
   const library = input(markup, "Photo library");
   assert.match(library, /type="file"/);
@@ -276,14 +271,11 @@ test("a Bot message's file stack draws each linked file once and leaves no linke
   useApp.setState({ bots: {} });
   const workspace = { workspaceRoot: "/home/user/bot", threadId: "thread-1", openFile() {} };
   const bubble = (text: string) => render(h(WorkspaceFileContext, { value: workspace }, h(BotBubble, { text })));
-  // A reference-style link is not one the stack collects, so its own paragraph keeps the card (five paragraphs stay one bubble).
   const reference = bubble("One.\n\nTwo.\n\nThree.\n\n[Budget][budget]\n\n[budget]: library/budget.xlsx");
   assert.equal((reference.match(/aria-label="Open Budget"/g) ?? []).length, 1);
-  // An inline image already shows in the bubble; the stack does not add a second tile for it.
   const inline = bubble("The chart:\n\n![Bars](library/bars.svg)\n\n[report.pdf](library/report.pdf)");
   assert.doesNotMatch(inline, /aria-label="Open Bars"/);
   assert.equal((inline.match(/aria-label="Open report\.pdf"/g) ?? []).length, 1);
-  // Five images on their own lines: three tiles, the last of which opens the rest of the row.
   const media = bubble(Array.from({ length: 5 }, (_, i) => `[shot-${i}.png](library/shot-${i}.png)`).join("\n\n"));
   assert.equal((media.match(/aria-label="Open shot-\d\.png"/g) ?? []).length, 2);
   assert.match(media, /aria-label="Show 3 more files"/);

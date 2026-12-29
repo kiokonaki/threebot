@@ -11,7 +11,6 @@ import type { AdoptableProject } from "../lib/types";
 import { mainThreadChoices } from "../lib/adopt";
 
 
-/** "Make a Bot from a project": pick one of this machine's T3 projects, then name the Bot and pick its main thread. */
 export function AdoptProjectDialog() {
   const [projects, setProjects] = useState<AdoptableProject[] | null>(null);
   const [error, setError] = useState("");

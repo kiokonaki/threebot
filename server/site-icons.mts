@@ -1,5 +1,3 @@
-// Fetches a website's own icon so the Vault and Connect apps can show real logos.
-// The gateway asks the site itself, so no icon service learns which sites you have logins for.
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
@@ -17,7 +15,6 @@ export const normalizeDomain = (value: unknown) => {
   return DOMAIN.test(domain) ? domain : null;
 };
 
-/** Only public addresses: a saved login must never make the gateway probe the local network. */
 export function isPublicAddress(address: string): boolean {
   if (net.isIPv4(address)) {
     const [a, b, c] = address.split(".").map(Number);
@@ -45,7 +42,6 @@ async function readLimited(response: Response, limit: number) {
   return Buffer.concat(chunks);
 }
 
-/** Candidates from a page's <link> tags, best first. */
 export function iconLinks(html: string, base: string | URL) {
   const found: { url: URL; score: number }[] = [];
   for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
@@ -54,7 +50,7 @@ export function iconLinks(html: string, base: string | URL) {
     if (!href || !/\bicon\b|apple-touch-icon/.test(rel)) continue;
     const sizes = /\bsizes\s*=\s*["']?(\d+)/i.exec(tag)?.[1];
     const score = /\.svg(\?|$)/i.test(href) ? 512 : sizes ? Number(sizes) : rel.includes("apple-touch-icon") ? 180 : 32;
-    try { found.push({ url: new URL(href.replaceAll("&amp;", "&"), base), score }); } catch { /* a broken link is not a logo */ }
+    try { found.push({ url: new URL(href.replaceAll("&amp;", "&"), base), score }); } catch {  }
   }
   return found.sort((a, b) => b.score - a.score).map((item) => item.url);
 }
@@ -89,13 +85,11 @@ export function createSiteIcons({ dir, fetcher = fetch, resolve = lookup }: { di
     if (!bytes.length) return null;
     if (ICO.test(type)) return { type: "image/x-icon", bytes };
     if (!RASTER.test(type) && !SVG.test(type)) return null;
-    // Re-encoding means nothing from the site reaches the browser, including SVG scripts.
     const png = await sharp(bytes, { limitInputPixels: 16e6 }).resize(96, 96, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer().catch(() => null);
     return png && { type: "image/png", bytes: png };
   }
 
   async function find(domain: string): Promise<{ icon?: SiteIcon; unsure?: boolean }> {
-    // A slow or unreachable site isn't a site without a logo, so only an answer gets remembered.
     let unsure = false;
     const attempt = <T,>(run: () => Promise<T>) => run().catch(() => { unsure = true; return null; });
     const page = await attempt(() => fetchPublic(`https://${domain}/`, MAX_PAGE));

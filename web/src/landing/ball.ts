@@ -1,15 +1,8 @@
-// The real characters on the public landing page.
-// [data-live-ball] is the T3 ball: click it for its next state.
-// [data-bot] is any Bot face: data-shape, data-color and data-state pick how it looks,
-// and changing data-state later changes its mood. The page script calls
-// window.threebotMount(root) after it adds new faces. With reduced motion the faces hold still.
 import { COLORS, createCharacter, type AvatarState } from "../lib/character";
 
-// Only states where the whole ball stays on screen. The folded ones shrink it to a dot.
 const STATES = ["sleeping", "angry", "happy", "surprised", "laughing", "humming", "scared", "curious", "proud", "suspicious", "excited", "sad"];
 type Face = { element: HTMLElement; character: ReturnType<typeof createCharacter>; visible: boolean };
 const faces: Face[] = [];
-// With reduced motion every face still appears, drawn once as a still frame.
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const mounted = new WeakSet<HTMLElement>();
 
@@ -68,7 +61,6 @@ if (!still) {
     last = now;
     for (let i = faces.length - 1; i >= 0; i--) {
       const face = faces[i];
-      // Faces the page script removed (the hero story restarts) are let go.
       if (!face.element.isConnected) { face.character.destroy(); seen.unobserve(face.element); faces.splice(i, 1); continue; }
       if (face.visible) face.character.step(seconds);
     }

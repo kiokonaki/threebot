@@ -1,8 +1,5 @@
-// The Projects board as tools on the Bots' own MCP server ("bot"). Every change a Bot makes
-// here appears on the user's open Projects page straight away, labelled with the Bot's name.
 import { FIELD_NAMES, KINDS, LINK_TYPES, PRIORITIES, STATUSES, detail, find, itemLink, overview, type ProjectStore } from "./projects.mts";
 
-/** An MCP tool definition as listed by tools/list. */
 export type ProjectTool = {
   name: string;
   title: string;
@@ -11,9 +8,7 @@ export type ProjectTool = {
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
 };
 export type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
-/** The Bot whose main thread is `threadId`; throws when it isn't one. */
 export type BotFor = (threadId: unknown) => Promise<{ name?: string; slug?: string }>;
-/** A tool call's arguments: the Bot's MCP JSON. Each tool checks what it uses. */
 type ToolArgs = Record<string, unknown>;
 
 const threadIdProp = { type: "string", description: "Your main conversation's T3 thread id (in AGENTS.md, or mainThreadId in .bot/bot.json). Changes are shown as made by you." };

@@ -1,8 +1,6 @@
 import { executorCredential, type ExecutorProfile } from './executor-config.mts';
 
-// Executor's REST payloads are checked field by field below rather than described by a schema here.
 type Json = Record<string, any>;
-/** A JSON request body from the app, checked before use. */
 type RequestBody = Json;
 export type AccountScope = 'user' | 'app';
 export type SignInState = 'saved' | 'reconnect' | 'unavailable';
@@ -15,7 +13,6 @@ export interface ExecutorApp {
   requirements: ExecutorRequirement[];
   status: 'connected' | 'needs-connection' | 'ready' | 'unknown';
   error?: string;
-  /** The app's logo (a web address or a small inline image) and its sign-in site, when known. */
   icon?: string;
   domain?: string;
 }
@@ -52,19 +49,16 @@ function requirements(value: unknown): Omit<ExecutorRequirement, 'accounts'>[] {
 }
 
 const IMAGE_DATA = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml)[;,]/i;
-/** A public logo for the app: a plain web address, or a small inline image Executor stores. */
 export function appIcon(icons: unknown): string | null {
   if (!Array.isArray(icons)) return null;
-  // Logos sit on a white tile, so a dark-theme variant is the last choice.
   for (const item of [...icons].sort((a, b) => Number(a?.theme === 'dark') - Number(b?.theme === 'dark'))) {
     if (!object(item) || !string(item.src)) continue;
     if (IMAGE_DATA.test(item.src)) { if (item.src.length <= 64 * 1024) return item.src; continue; }
-    try { const url = new URL(item.src); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href; } catch { /* not a logo */ }
+    try { const url = new URL(item.src); if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href; } catch {  }
   }
   return null;
 }
 const HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
-/** The site behind an app's sign-in host, so mcp.example.com shows example.com's logo. */
 export function appSiteDomain(accounts: unknown): string | null {
   if (!object(accounts)) return null;
   for (const item of Object.values(accounts)) {
@@ -72,7 +66,6 @@ export function appSiteDomain(accounts: unknown): string | null {
       const host = typeof value === 'string' ? value.trim().toLowerCase().replace(/\.$/, '') : '';
       if (!HOST.test(host)) continue;
       const labels = host.split('.');
-      // Keep three labels for two-letter country suffixes such as example.co.uk.
       const keep = labels.length > 2 && labels.at(-1)!.length === 2 && labels.at(-2)!.length <= 3 ? 3 : 2;
       return labels.slice(-keep).join('.');
     }
@@ -89,7 +82,6 @@ async function concurrent<T, R>(items: readonly T[], transform: (item: T) => Pro
   return result;
 }
 
-/** The same REST contract is hosted and self-hosted; identity and secrets stay separate. */
 export function createExecutorClient(profile: ExecutorProfile | null | undefined, { fetch: request = globalThis.fetch }: { fetch?: typeof globalThis.fetch } = {}) {
   if (!profile) throw failure('Executor is not configured', 503);
   const base = `${profile.apiUrl}/api/organizations/${segment(profile.organization)}`;
@@ -153,8 +145,6 @@ export function createExecutorClient(profile: ExecutorProfile | null | undefined
     });
   }
   async function catalog(search: unknown = '') {
-    // Executor returns every match when limit is omitted. The UI downloads once and
-    // filters/pages locally, so a provider never disappears behind an upstream cap.
     const query = new URLSearchParams();
     if (typeof search === 'string' && search.trim()) query.set('search', search.trim().slice(0, 100));
     const entries = await api(`/catalog${query.size ? `?${query}` : ''}`);
@@ -166,8 +156,6 @@ export function createExecutorClient(profile: ExecutorProfile | null | undefined
         try { const url = new URL(item.src); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password; } catch { return false; }
       }) : null;
       const auth: Json[] = Array.isArray(entry.auth) ? entry.auth.filter((item: unknown) => object(item) && string(item.method)) : [];
-      // Keep positions aligned with methods: an unlabeled OAuth option must not
-      // disappear beside a labeled API-key option.
       const authLabels = auth.map((item) => typeof item.label === 'string' ? item.label.trim() : '');
       return { id: entry.id, name: entry.name, description: typeof entry.description === 'string' ? entry.description : '', icon: icon?.src ?? null,
         auth: auth.map((item) => item.method).filter(string),

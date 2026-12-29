@@ -1,10 +1,3 @@
-// Settings → Machines: the machines this T3 Code has linked, and how the gateway reaches each one.
-// T3 keeps the links (peerLinks.list, T3 0.1.9 and later, behind the `peerLinks` capability). The
-// gateway reaches a linked machine two ways:
-// - "linked": through the local T3, which forwards MCP tool calls to it (read and message threads).
-// - "direct": with a session on that machine, from T3_ENVIRONMENTS_FILE or a pairing code entered
-//   here. That one carries everything the app does locally: live threads, files and images.
-// An older T3 without links leaves only the direct routes, as before.
 import { lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -15,7 +8,6 @@ export type Machine = {
   t3Version: string | null; threebotVersion: string | null; laptop: boolean; route: MachineRoute; paired: boolean;
   lastError: string | null;
 };
-/** One of T3's peer links, as peerLinks.list reports it; only the fields used here. */
 export type PeerLink = { environmentId: string; label: string; urls: string[]; status: "reachable" | "unreachable" | "expired"; lastReachedAt: string | null; lastError: string | null };
 export type Descriptor = { environmentId?: string; label?: string; serverVersion?: string; platform?: { machine?: string }; capabilities?: Record<string, unknown> };
 type Cached = { label?: string; t3Version?: string | null; threebotVersion?: string | null; laptop?: boolean; lastSeenAt?: string | null; probedAt?: number };
@@ -26,7 +18,6 @@ const PROBE_EVERY = 10 * 60_000;
 const THREEBOT_PORT = 3780;
 const failure = (message: string, status = 400) => Object.assign(new Error(message), { status });
 
-/** A machine's address the gateway may send a credential to: HTTPS, or HTTP on this machine. */
 export function safeOrigin(raw: string): string | null {
   let url: URL;
   try { url = new URL(raw); } catch { return null; }
@@ -35,20 +26,16 @@ export function safeOrigin(raw: string): string | null {
   return url.origin;
 }
 
-/** T3 only says reachable or not. A laptop that stops answering has almost always gone to sleep. */
 export function machineStatus(link: Pick<PeerLink, "status">, laptop: boolean): MachineStatus {
   return link.status === "reachable" ? "online" : link.status === "expired" ? "expired" : laptop ? "asleep" : "unreachable";
 }
 
-/** The routes file paired machines are written to; T3_ENVIRONMENTS_FILE's entries win over it. */
 export function pairedRoutesFile(appDir: string) { return path.join(appDir, "machines", "environments.json"); }
 
 export function createMachines({ appDir, t3Url, version, localDescriptor, listLinks, routeFiles, fetcher = fetch, now = Date.now }: {
   appDir: string; t3Url: string; version: string;
   localDescriptor: () => Promise<Descriptor | null>;
-  /** null: this T3 has no links (older than 0.1.9, or the token can't read them). */
   listLinks: () => Promise<PeerLink[] | null>;
-  /** The direct routes, by environment, from every routes file. */
   routeFiles: () => Promise<Record<string, { baseUrl: string }>>;
   fetcher?: Fetch; now?: () => number;
 }) {
@@ -64,7 +51,6 @@ export function createMachines({ appDir, t3Url, version, localDescriptor, listLi
     return response?.ok ? response.json().catch(() => null) : null;
   };
 
-  /** What a machine says about itself without a credential, and whether a Threebot answers next to it. */
   async function probe(environmentId: string, urls: string[]) {
     const entry = (await loadCache())[environmentId] ??= {};
     if (entry.probedAt && now() - entry.probedAt < PROBE_EVERY) return;
@@ -76,9 +62,7 @@ export function createMachines({ appDir, t3Url, version, localDescriptor, listLi
       if (descriptor?.environmentId !== environmentId) continue;
       entry.t3Version = descriptor.serverVersion ?? null;
       entry.laptop = descriptor.platform?.machine === "laptop";
-      // Threebot's own health check on its default port, when it listens beyond loopback there.
       const host = new URL(origin).hostname;
-      // A loopback address is this computer, whose Threebot is this one; the relay never fronts one.
       const health = host.endsWith(".t3coderelay.com") || ["127.0.0.1", "localhost", "[::1]"].includes(host) ? null : await get(`http://${host.includes(":") ? `[${host}]` : host}:${THREEBOT_PORT}/api/health`, 2000);
       entry.threebotVersion = typeof health?.version === "string" ? health.version : null;
       break;
@@ -111,7 +95,6 @@ export function createMachines({ appDir, t3Url, version, localDescriptor, listLi
         route: routes[link.environmentId] || paired.has(link.environmentId) ? "direct" : link.status === "expired" ? "none" : "linked", paired: paired.has(link.environmentId), lastError: link.lastError,
       });
     }
-    // Hand-configured machines T3 doesn't link: their own address says whether they answer.
     for (const [environmentId, route] of Object.entries(routes)) {
       if (!ID.test(environmentId) || seen.has(environmentId)) continue;
       seen.add(environmentId);
@@ -129,7 +112,6 @@ export function createMachines({ appDir, t3Url, version, localDescriptor, listLi
     return { machines, linksSupported: links !== null, links: links ?? [] };
   }
 
-  /** Every machine; answers from a look at most `maxAge` old so the app and the monitor share one. */
   function list({ maxAge = 15_000 }: { maxAge?: number } = {}) {
     if (!last || now() - last.at > maxAge) {
       const value = discover();
@@ -139,10 +121,6 @@ export function createMachines({ appDir, t3Url, version, localDescriptor, listLi
     return last.value;
   }
 
-  /**
-   * Swap a one-time pairing code from the other machine for a session there (T3's own token
-   * exchange), and route that machine directly from now on.
-   */
   async function pair(environmentId: string, code: string, explicitUrl?: string) {
     if (!ID.test(environmentId)) throw failure("Invalid machine");
     const pairing = String(code ?? "").trim();
@@ -194,7 +172,6 @@ export function createMachines({ appDir, t3Url, version, localDescriptor, listLi
 }
 export type Machines = ReturnType<typeof createMachines>;
 
-/** A routes file's entries; a file that isn't there has none. */
 type Routes = Record<string, { baseUrl: string; tokenFile: string }>;
 export async function readRoutes(file: string): Promise<Routes> {
   const stat = await lstat(file).catch((error) => { if (error.code === "ENOENT") return null; throw error; });

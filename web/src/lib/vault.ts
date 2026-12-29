@@ -1,5 +1,3 @@
-// The Vault as the app sees it. Passwords never come with the list; the item dialog
-// asks for one only when the user reveals or copies it.
 
 export type VaultLogin = {
   id: string;
@@ -11,7 +9,6 @@ export type VaultLogin = {
   hints?: string;
   domain: string;
   hasPassword: boolean;
-  /** An API token or key the Bots may read; other passwords are only filled into pages. */
   botCanRead?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -65,7 +62,6 @@ export const vaultApi = {
 
 export const exportUrl = (type: "login" | "contact") => `/api/vault/export.csv${type === "contact" ? "?type=contact" : ""}`;
 
-/** Same rule as the gateway: the website's hostname without a leading "www.". */
 export function siteDomain(website: string | undefined | null): string {
   const s = String(website ?? "").trim();
   if (!s) return "";

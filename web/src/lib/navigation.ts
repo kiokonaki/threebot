@@ -49,7 +49,6 @@ function isDialog(value: unknown): value is Dialog {
   return (value.kind === "delete-bot" || value.kind === "rename-bot" || value.kind === "computer") && "slug" in value && typeof value.slug === "string";
 }
 
-/** Browser history is external data, including entries from older builds. */
 export function readNavigation(value: unknown): Navigation | null {
   if (typeof value !== "object" || value === null || !("view" in value)) return null;
   if (value.view === "list") return { view: "list" };
@@ -67,8 +66,6 @@ export function restoreNavigation(route: Navigation, bots: Record<string, Bot>) 
   if (route.view === "room") return { page: "room" as const, selectedRoom: route.roomId, projectItemId: null, exchangeBotSlug: null, dialog: null, detailsOpen: false };
   if (route.view === "projects") return { page: "projects" as const, projectItemId: route.itemId, exchangeBotSlug: null, dialog: null };
   const selected = route.view !== "list" && route.slug && bots[route.slug] ? route.slug : null;
-  // A "new room" dialog has no id and is not a destination: restoring it after a history pop left the
-  // create form open on top of the room that had just been created.
   const dialog = route.view === "overlay" ? route.dialog : null;
   const transient = typeof dialog === "object" && dialog !== null && dialog.kind === "room" && !dialog.id;
   return {

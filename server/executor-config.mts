@@ -1,7 +1,6 @@
 import { constants, closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 
 export type ExecutorBackend = 'cloud' | 'self-hosted';
-/** Where a profile's token comes from; a file path is only read when the profile is used. */
 export type ExecutorCredentialSource = { source: 'file'; path: string } | { source: 'environment'; value: string };
 interface ExecutorProfileBase {
   organization: string;
@@ -11,7 +10,6 @@ interface ExecutorProfileBase {
   credential: ExecutorCredentialSource | null;
 }
 export interface SelfHostedExecutorProfile extends ExecutorProfileBase { kind: 'self-hosted' }
-// skippedApps is always set by executorConfiguration(); the HTTP and MCP clients never read it.
 export interface CloudExecutorProfile extends ExecutorProfileBase { kind: 'cloud'; skippedApps?: string[] }
 export type ExecutorProfile = SelfHostedExecutorProfile | CloudExecutorProfile;
 export interface ExecutorConfiguration {
@@ -37,7 +35,6 @@ function credential(env: Environment, tokenName: string, fileName: string): Exec
   return file ? { source: 'file', path: file } : value ? { source: 'environment', value } : null;
 }
 
-/** Keep both profiles. Selecting Cloud never turns a failed call into a backup call. */
 export function executorConfiguration(env: Environment = process.env): ExecutorConfiguration {
   const active = text(env.EXECUTOR_BACKEND) || 'self-hosted';
   if (!['cloud', 'self-hosted'].includes(active)) throw new Error('Invalid EXECUTOR_BACKEND');
@@ -68,11 +65,9 @@ export function executorConfiguration(env: Environment = process.env): ExecutorC
     if (route && decodeURIComponent(route[1]) !== organization) throw new Error('Executor Cloud MCP organization does not match EXECUTOR_CLOUD_ORG');
     if (!route && endpoint.pathname !== '/mcp') throw new Error('Invalid Executor Cloud MCP route');
   }
-  // The check above leaves only the two backend names.
   return { active: active as ExecutorBackend, profile: active === 'cloud' ? cloud : selfHosted, profiles: { cloud, 'self-hosted': selfHosted } };
 }
 
-/** How Executor answers its own approval prompts on one MCP connection. */
 export type ExecutorElicitationMode = 'model' | 'automatic';
 
 export function executorMcpDefinition(profile: ExecutorProfile | null | undefined, { elicitationMode }: { elicitationMode?: ExecutorElicitationMode } = {}) {
@@ -90,7 +85,6 @@ export function executorMcpDefinition(profile: ExecutorProfile | null | undefine
   } };
 }
 
-/** Materialize only the selected credential, keeping an unusable backup harmless. */
 export function executorCredential(profile: ExecutorProfile | null | undefined): string {
   if (!profile?.credential) return '';
   if (profile.credential.source === 'environment') return profile.credential.value;
@@ -107,7 +101,6 @@ export function executorCredential(profile: ExecutorProfile | null | undefined):
   } finally { if (descriptor !== undefined) closeSync(descriptor); }
 }
 
-/** The app receives availability and public identity, never token values or paths. */
 export function publicExecutorConfiguration(configuration: ExecutorConfiguration) {
   const profile = configuration.profile;
   const backup = configuration.active === 'cloud' ? configuration.profiles['self-hosted'] : configuration.profiles.cloud;

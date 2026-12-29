@@ -9,8 +9,6 @@ import { Window } from "happy-dom";
 import { buildOnce, domWindow, entryChunk } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// Real attachment tiles, viewer, React DOM and signed-resource adapter. RPC,
-// signed HTTP responses and browser downloads are the external boundaries.
 const channels = [];
 globalThis.MessageChannel = class extends MessageChannel { constructor() { super(); channels.push(this); } };
 const window = domWindow(new Window({ url: "https://attachment-presentation.test/", settings: { navigation: { disableChildFrameNavigation: true }, enableImageFileLoading: false } }));

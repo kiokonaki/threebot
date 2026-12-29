@@ -55,10 +55,8 @@ export function formatSize(bytes: number | null): string | null {
   return `${value >= 10 ? Math.round(value) : Number(value.toFixed(1))}${units[unit]}`;
 }
 
-/** Content-Length probes in flight or resolved, keyed by workspace file, so a card fetches its size once. */
 export const fileSizeCache = new Map<string, Promise<number | null>>();
 
-/** Probe a size once per key; a failed or unknown size is forgotten so a later render can try again. */
 export function cachedFileSize(key: string, probe: () => Promise<number | null>): Promise<number | null> {
   const cached = fileSizeCache.get(key);
   if (cached) return cached;
@@ -70,13 +68,11 @@ export function cachedFileSize(key: string, probe: () => Promise<number | null>)
   return pending;
 }
 
-/** HEAD a signed asset URL and read its Content-Length; null when the size is unavailable. */
 const byteCount = (value: string | null | undefined) => {
   const length = Number(value);
   return value != null && value !== "" && Number.isSafeInteger(length) && length >= 0 ? length : null;
 };
 
-/** Size from a HEAD's Content-Length, else from a one-byte range request's Content-Range total (the asset proxy sends HEADs without a length). */
 export async function fileSizeFromHead(url: string): Promise<number | null> {
   try {
     const head = await fetch(url, { method: "HEAD" });
@@ -112,7 +108,6 @@ export function mediaDuration(seconds: number): string {
 
 export type MessageFileLink = { href: string; path: string; text: string };
 
-// Not `![alt](path)`: an inline image already shows in the message.
 const MARKDOWN_LINK = /(?<!!)\[([^\]]*)\]\(([^()\s]+)(?:\s+"[^"]*")?\)/g;
 
 function outsideCode(text: string): string {
@@ -134,7 +129,6 @@ function outsideCode(text: string): string {
   }).join("\n");
 }
 
-/** Every workspace-file link in a bot message, in document order, deduplicated by path. */
 export function messageFileLinks(text: string, resolve: (href: string) => string | null): MessageFileLink[] {
   const links: MessageFileLink[] = [];
   const seen = new Set<string>();
@@ -147,7 +141,6 @@ export function messageFileLinks(text: string, resolve: (href: string) => string
   return links;
 }
 
-/** The link of a paragraph that is nothing but that link; its file already renders as a card in flow. */
 export function soloMarkdownLink(text: string, resolve: (href: string) => string | null): MessageFileLink | null {
   const match = /^\s*\[([^\]]*)\]\(([^()\s]+)(?:\s+"[^"]*")?\)\s*$/.exec(text);
   const path = match ? resolve(match[2]) : null;
@@ -170,7 +163,6 @@ export function mediaRowTiles(count: number): { visible: number; overlay: number
 
 type HastNode = { type?: unknown; tagName?: unknown; value?: unknown; properties?: { href?: unknown }; children?: unknown };
 
-/** A paragraph renders as a file card only when a workspace-file link is its entire content. */
 export function soloFileLinkParagraph(node: unknown, resolve: (href: string) => string | null): { href: string; path: string; text: string } | null {
   if (!node || typeof node !== "object") return null;
   const paragraph = node as HastNode;

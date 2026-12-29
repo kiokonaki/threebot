@@ -19,7 +19,6 @@ const freePort = async () => {
   return port;
 };
 
-// Fixture directories and an unreachable T3 only. Nothing real is read or changed.
 async function startGateway(env: Record<string, string>) {
   const root = await mkdtemp(path.join(tmpdir(), 'exposure-'));
   await mkdir(path.join(root, 'bots'), { recursive: true });

@@ -1,9 +1,6 @@
-// Pure module for @ mention boundaries, query extraction, and mention parsing.
-// Shared between the web UI composer and the server room engine.
 
 const MENTION_BOUNDARY_PREV = /[\s([{<'"“`*~.]/;
 
-/** True if character at `at` is '@' and satisfies word-boundary rules for mentions. */
 export function isMentionBoundary(text: string, at: number): boolean {
   if (at < 0 || at >= text.length || text[at] !== "@") return false;
   if (at === 0) return true;
@@ -12,15 +9,10 @@ export function isMentionBoundary(text: string, at: number): boolean {
   return MENTION_BOUNDARY_PREV.test(prev);
 }
 
-/** True if the character immediately following a matched name is a continuation of a word/identifier. */
 export function isNameContinuation(rest: string): boolean {
   return rest.length > 0 && /[\p{L}\p{N}_]/u.test(rest[0]);
 }
 
-/**
- * Finds the active mention query at the cursor position.
- * Returns { start, query } where `start` is the index of '@', or null if no active query.
- */
 export function mentionQueryAt(
   text: string,
   cursor: number,
@@ -45,21 +37,14 @@ export function mentionQueryAt(
 }
 
 function stripCode(src: string): string {
-  // Replace fenced code blocks: ```...``` or ~~~...~~~
   const withoutFences = src.replace(/(^|\n)[ \t]*(```+|~~~+)[\s\S]*?(\n[ \t]*\2[ \t]*(?=\n|$)|$)/g, (match, prefix) => {
     return prefix + " ".repeat(match.length - prefix.length);
   });
-  // Replace inline code: `...` or ``...``
   return withoutFences.replace(/(`+)[\s\S]*?\1/g, (match) => " ".repeat(match.length));
 }
 
 export type MentionSegment = { text: string; bot?: string };
 
-/**
- * Splits `text` into plain runs and bot mentions. One source of truth for the composer, the
- * message renderer and the room parser: same boundary rule, longest name first, no match inside
- * fenced/inline code, and the returned `text` is the original slice (not the code-masked text).
- */
 export function mentionSegments(text: string, names: readonly string[]): MentionSegment[] {
   const masked = stripCode(text);
   const candidates = Array.from(new Set(names.filter((name) => name.trim() !== ""))).sort((a, b) => b.length - a.length);
@@ -94,10 +79,6 @@ export function mentionSegments(text: string, names: readonly string[]): Mention
   return segments;
 }
 
-/**
- * Extracts mentions from text matching any of `names` (and `@all`).
- * Ignores fenced and inline code, matches longest names first, and respects the policy.
- */
 export function mentionsInText(
   text: string,
   names: readonly string[],
@@ -146,7 +127,6 @@ export function mentionsInText(
     return Array.from(new Set(results));
   }
 
-  // policy === "anywhere"
   return Array.from(new Set(
     mentionSegments(text, [...names, "all"]).flatMap((segment) => (segment.bot === undefined ? [] : [segment.bot]))
   ));

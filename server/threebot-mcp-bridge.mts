@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-// A small stdio MCP server for harnesses that do not load a project's MCP config.
-// It reads the Bot's own `.mcp.json` from the working directory and exposes every HTTP
-// server there as `server__tool` (for example `bot__vault_list`). The gateway still sees the
-// Bot's bearer, so identity is enforced exactly as usual.
-//
-// Antigravity can load this once from ~/.gemini/config/mcp_config.json; Pi can point at it from
-// a user or project mcp.json. It never prints the bearer.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -20,7 +13,6 @@ function findConfig(start: string): string | null {
   let current = path.resolve(start);
   for (let depth = 0; depth < 6; depth += 1) {
     const candidate = path.join(current, ".mcp.json");
-    // Only a Bot workspace gets the bridge. A normal T3 project with a .mcp.json is not ours.
     if (existsSync(candidate) && existsSync(path.join(current, ".bot", "bot.json"))) return candidate;
     const parent = path.dirname(current);
     if (parent === current) break;
@@ -50,7 +42,7 @@ function parseBody(body: string, contentType: string): Rpc {
       try {
         const parsed = JSON.parse(value) as Rpc;
         if (parsed.id !== undefined || parsed.result !== undefined || parsed.error !== undefined) return parsed;
-      } catch { /* keep scanning */ }
+      } catch {  }
     }
     throw new Error("MCP returned an empty event stream");
   }
@@ -139,7 +131,7 @@ async function main(): Promise<void> {
         for (const [server, client] of clients) {
           try {
             for (const tool of await client.tools()) tools.push({ ...tool, name: `${server}__${tool.name}`, description: `[${server}] ${tool.description ?? ""}`.trim() });
-          } catch { /* a broken server must not hide the others */ }
+          } catch {  }
         }
         write({ jsonrpc: "2.0", id, result: { tools } });
         return;
@@ -176,7 +168,7 @@ async function main(): Promise<void> {
           const message = JSON.parse(line) as Rpc;
           if (Array.isArray(message)) { for (const item of message) void handle(item); }
           else void handle(message);
-        } catch { /* ignore malformed lines */ }
+        } catch {  }
       }
       newline = buffer.indexOf("\n");
     }

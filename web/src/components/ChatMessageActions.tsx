@@ -15,8 +15,6 @@ function interactive(target: EventTarget | null) {
   return target instanceof Element && !!target.closest("a,button,input,textarea,select,video,audio,[contenteditable=true]");
 }
 
-/** Read the actual rendered message, without its controls or duplicate math
- * trees. Mounting the inert clone lets innerText retain browser block layout. */
 function renderedMessageText(body: HTMLElement) {
   if (body.dataset.messageBody === "plain") return body.textContent ?? "";
   const clone = body.cloneNode(true);
@@ -33,7 +31,6 @@ function renderedMessageText(body: HTMLElement) {
   try { return clone.innerText.trim(); } finally { staging.remove(); }
 }
 
-/** Message content stays mounted while actions and native text selection open. */
 export function ChatMessageActions({ text, threadId, itemId, runId, onReply, side, children, className = "" }: { text: string; threadId?: string; itemId?: string; runId?: string | null; onReply?: (text: string) => void; side: "user" | "bot"; children: ReactNode; className?: string }) {
   const [position, setPosition] = useState<Point | null>(null);
   const [picking, setPicking] = useState(false);
@@ -167,7 +164,6 @@ export function ChatMessageActions({ text, threadId, itemId, runId, onReply, sid
   const left = position ? Math.max(offsetX + 8, Math.min(position.x, offsetX + (viewport?.width ?? window.innerWidth) - 232)) : 0;
   const top = position ? Math.max(offsetY + 8, Math.min(position.y, offsetY + (viewport?.height ?? window.innerHeight) - (threadId ? 330 : 150))) : 0;
   const pending = state === "copying" || state === "marking-unread";
-  // Resize dismisses the menu, so its next open uses the current input layout.
   const mobile = typeof window.matchMedia === "function" && window.matchMedia(MOBILE_CHAT_QUERY).matches;
   const confirmed = state === "copied" || state === "marked-unread";
   const feedback = state === "copied" ? "Message copied." : state === "copying" ? "Copying message…" : state === "marked-unread" ? "Conversation marked as unread." : state === "marking-unread" ? "Marking conversation unread…" : selecting ? "Message text selected. Use your browser's text actions." : "";

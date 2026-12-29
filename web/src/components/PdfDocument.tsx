@@ -2,11 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
-/**
- * Draws a PDF onto canvases with pdf.js. Browser PDF plugins can't be relied on here:
- * WebKit (Safari, the Mac app) draws nothing for a PDF inside a frame.
- * The legacy build is deliberate: the modern one never finishes rendering in Safari 18 (measured).
- */
 const MAX_PAGE_CSS_WIDTH = 2400;
 
 export default function PdfDocument({ data, title, zoomPercent, onError }: { data: ArrayBuffer; title: string; zoomPercent: number; onError: (error: unknown) => void }) {
@@ -17,13 +12,10 @@ export default function PdfDocument({ data, title, zoomPercent, onError }: { dat
   useEffect(() => {
     let live = true;
     let destroy = () => {};
-    // pdf.js is large; load it only when a PDF is opened.
     import("pdfjs-dist/legacy/build/pdf.mjs").then(({ getDocument, GlobalWorkerOptions }) => {
       if (!live) return;
       GlobalWorkerOptions.workerSrc = workerUrl;
-      // pdf.js takes ownership of the buffer it's given; keep the caller's copy usable for retries.
       const task = getDocument({ data: new Uint8Array(data.slice(0)), enableXfa: false });
-      // Destroying the loading task also frees the document and its worker.
       destroy = () => { void task.destroy(); };
       return task.promise.then((doc) => { if (live) setPdf(doc); });
     }).catch((error: unknown) => { if (live) onError(error); });

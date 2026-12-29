@@ -1,5 +1,3 @@
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code):
-// apps/web/src/components/Icons.tsx and apps/web/src/components/chat/ProviderInstanceIcon.tsx.
 import clsx from "clsx";
 import { useId, type ReactElement, type SVGProps } from "react";
 
@@ -58,8 +56,6 @@ const GrokIcon: Icon = ({ className, ...props }) => (
   </svg>
 );
 
-// Each copy gets its own gradient ids: a copy in a hidden list (the picker renders desktop and
-// phone navigation) must not be the one the visible copy points at.
 const MuseIcon: Icon = ({ className, ...props }) => {
   const id = useId();
   return (
@@ -117,7 +113,6 @@ export const PROVIDER_ICON_BY_DRIVER: Partial<Record<string, Icon>> = {
 };
 
 export function providerInstanceInitials(label: string): string {
-  // Punctuation separates words so "Codex (hub)" reads CH, not C(.
   const words = label
     .replace(/[^\P{P}'’]+/gu, " ")
     .split(/\s+/u)

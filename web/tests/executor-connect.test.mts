@@ -13,7 +13,6 @@ globalThis.MessageChannel = class extends MessageChannel { constructor() { super
 const window = domWindow(new Window({ url: 'https://bot.example/', width: 390, height: 844 }));
 for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'Event', 'MouseEvent', 'KeyboardEvent', 'localStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'IntersectionObserver', 'ResizeObserver']) Object.defineProperty(globalThis, key, { configurable: true, value: window[key] });
 globalThis.getComputedStyle = window.getComputedStyle.bind(window); globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-// Layout stand-in: visible elements have one 32×32 box (happy-dom does no layout).
 window.HTMLElement.prototype.getClientRects = function (this: HTMLElement) { return (this.hidden ? [] : [{ width: 32, height: 32 }]) as unknown as DOMRectList; };
 const src = fileURLToPath(new URL('../src/', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'bot-executor-ui-'));

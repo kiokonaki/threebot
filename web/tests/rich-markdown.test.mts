@@ -9,9 +9,6 @@ import { JSDOM } from "jsdom";
 import { buildOnce, entryChunk } from "./support.mts";
 import { fileURLToPath } from "node:url";
 
-// Actual Markdown parser, KaTeX, Mermaid renderer and DOMPurify. jsdom has no
-// layout engine: only SVG text/bounds metrics are approximated. These assertions
-// verify content, security and interactions, never diagram geometry or parity.
 const window = new JSDOM("<!doctype html><html><body></body></html>", { url: "https://rich-markdown.test", pretendToBeVisual: true }).window;
 for (const key of ["window", "document", "navigator", "Element", "HTMLElement", "SVGElement", "DOMParser", "MutationObserver", "CSSStyleSheet", "getComputedStyle", "Node", "Event", "MouseEvent", "requestAnimationFrame", "cancelAnimationFrame"]) {
   Object.defineProperty(globalThis, key, { configurable: true, value: window[key] });

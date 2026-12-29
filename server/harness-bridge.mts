@@ -1,5 +1,3 @@
-// Install the optional Antigravity host bridge. This writes only Antigravity's own global MCP
-// file (~/.gemini/config/mcp_config.json); it never touches T3 Code or another harness.
 import { existsSync, promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";

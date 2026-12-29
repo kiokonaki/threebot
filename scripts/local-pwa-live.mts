@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Explicit local frontend over an authenticated, SSH-forwarded existing gateway.
 import { constants, closeSync, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { access, mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -23,26 +22,22 @@ const RESPONSE_PRIVATE_HEADERS = [...PRIVATE_HEADERS, 'cf-authorization', 'set-c
 const gatewayPath = (url = '') => /^\/(?:api|t3)(?:\/|\?|$)/.test(url);
 const within = (directory: string, file: string) => file === directory || file.startsWith(directory + path.sep);
 
-// Vite is loaded from web/ at run time, so its types aren't available here; these are the parts used.
 interface ViteServerLike {
   httpServer: Server;
   middlewares: { use(handler: (request: IncomingMessage, response: ServerResponse, next: () => void) => void): unknown };
 }
 interface ViteDevServerLike { httpServer: Server; listen(): Promise<unknown>; close(): Promise<void> }
 interface VitePreviewServerLike { httpServer: Server }
-/** The http-proxy events this file listens to (Vite's proxy hands its http-proxy server to `configure`). */
 interface ProxyServerLike {
   on(event: 'proxyRes', listener: (response: IncomingMessage) => void): unknown;
   on(event: 'proxyReq', listener: (request: ClientRequest) => void): unknown;
   on(event: 'proxyReqWs', listener: (outgoing: ClientRequest, request: IncomingMessage, socket: Duplex) => void): unknown;
   on(event: 'open', listener: (socket: Duplex) => void): unknown;
 }
-/** An HTTP response, or the raw socket of an upgrade request. */
 type Deniable = { writeHead?: ServerResponse['writeHead']; headersSent?: boolean; destroyed: boolean; end(chunk: string): unknown; destroy(): unknown };
 
 export function validateLiveGateway(value: unknown) {
   let url;
-  // Anything that isn't a URL string (a missing --gateway included) throws here and gets the same message.
   try { url = new URL(value as string); } catch { throw new Error('Live gateway must be an explicit HTTP loopback origin with a port.'); }
   if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
     || !url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
@@ -117,8 +112,6 @@ function authenticatedProxy(gateway: string, readToken: () => string, sockets: S
       try { prepare(request); next(); }
       catch { denied.add(request); denyResponse(response); }
     });
-    // Upgrade listeners do not run through Connect middleware. This hook is
-    // registered before Vite's proxy, which still checks the denied marker below.
     server.httpServer.prependListener('upgrade', (request, socket) => {
       if (!gatewayPath(request.url)) return;
       try { prepare(request); }
@@ -136,11 +129,9 @@ function authenticatedProxy(gateway: string, readToken: () => string, sockets: S
           proxy.on('proxyReqWs', (outgoing, request, socket) => {
             for (const name of PRIVATE_HEADERS) outgoing.removeHeader(name);
             if (denied.has(request)) { outgoing.destroy(); return; }
-            // prepare() put the token there; without one, setHeader throws and the upgrade is denied.
             try { outgoing.setHeader(CF_HEADER, request.headers[CF_HEADER] as string); }
             catch { outgoing.destroy(); denyResponse(socket); return; }
             outgoing.once('socket', track);
-            // The HTTP proxy writes its WS handshake after this earlier listener.
             outgoing.on('upgrade', stripResponse);
             outgoing.on('response', stripResponse);
           });
@@ -177,8 +168,6 @@ export async function startLivePwaDev({ gateway, tokenFile, hmrPort = 5191, pwaP
     const { createServer, loadConfigFromFile, preview } = await import(pathToFileURL(webRequire.resolve('vite')).href);
     const auth = authenticatedProxy(gateway, readToken, sockets);
     const startFrontend = async <S,>(mode: string, start: (config: object) => Promise<S>): Promise<S> => {
-      // Vite resolves isProduction from NODE_ENV. This launcher owns its process;
-      // isolate each plugin instance and resolution so preview cannot turn off HMR.
       const previous = process.env.NODE_ENV;
       process.env.NODE_ENV = mode;
       try {
@@ -186,7 +175,6 @@ export async function startLivePwaDev({ gateway, tokenFile, hmrPort = 5191, pwaP
         if (!loaded) throw new Error('Could not load the local frontend configuration.');
         return await start({
           ...loaded.config, configFile: false, root: web, mode, envDir: false, envPrefix: [],
-          // A simultaneous fixture frontend must keep its dependency cache intact.
           cacheDir: path.join(cacheRoot, mode),
           plugins: [localPwaDiagnosticsPlugin(), ...(loaded.config.plugins ?? []), auth.plugin],
           build: { ...loaded.config.build, outDir: buildDir },

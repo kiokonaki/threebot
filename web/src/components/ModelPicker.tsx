@@ -1,5 +1,3 @@
-// Threebot's own model selector. It lists T3's providers and models and writes a T3 model selection,
-// so a choice here is the same choice in T3 Code.
 import clsx from "clsx";
 import { Check, ChevronRight, Star } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
@@ -38,7 +36,6 @@ function writeFavoriteKeys(keys: Set<string>) {
   } catch {}
 }
 
-/** The name the picker shows for a selection, or its slug when the provider doesn't list it. */
 export function modelDisplayName(value: ModelSelection | null | undefined, providers: Provider[]): string {
   const provider = providers.find((p) => p.instanceId === value?.instanceId);
   const model = provider?.models.find((m) => m.slug === value?.model);
@@ -60,14 +57,12 @@ export function ModelLabel({ value, fallback = "Choose a model", wrap = false }:
 export function ModelPicker({ value, onChange, trigger, triggerRef, triggerClassName, describedBy, title = "Model", note, closeOnPick = false }: {
   value: ModelSelection | null;
   onChange: (selection: ModelSelection) => void;
-  /** Replaces the default trigger. Call `open` to show the sheet. */
   trigger?: (open: () => void) => ReactNode;
   triggerRef?: Ref<HTMLButtonElement>;
   triggerClassName?: string;
   describedBy?: string;
   title?: string;
   note?: string;
-  /** Closes the sheet as soon as a model is picked, so the caller can ask what to do next. */
   closeOnPick?: boolean;
 }) {
   const providers = useApp((s) => s.providers);
@@ -110,7 +105,6 @@ function ModelSheet({ providers, value, onChange, onClose, title, note, closeOnP
 
   const isFavorite = (instId: string, slug: string) => favorites.has(`${instId}:${slug}`);
 
-  // Determine items to display
   let items: ListedItem[] = [];
   if (activeTab === "favorites") {
     for (const p of providers) {
@@ -151,7 +145,6 @@ function ModelSheet({ providers, value, onChange, onClose, title, note, closeOnP
     }));
   }
 
-  // Active/selected model for traits
   const currentProvider = providers.find((p) => p.instanceId === value?.instanceId);
   const currentModel = currentProvider?.models.find((m) => m.slug === value?.model);
   const { descriptors, selectDescriptors, booleanDescriptors } = getSelectedTraits(currentModel, value?.options);
@@ -181,7 +174,7 @@ function ModelSheet({ providers, value, onChange, onClose, title, note, closeOnP
     <Modal onClose={onClose} title={title} className={clsx("model-sheet w-full max-w-[calc(100vw-2rem)]", hasTraits ? "sm:w-[620px]" : "sm:w-[460px]")}>
       {note && <p className="shrink-0 border-b border-line px-4 py-2 text-[12px] leading-relaxed text-muted">{note}</p>}
       <div className="dialog-body flex flex-col sm:flex-row h-[480px] max-h-[75vh] p-0 overflow-hidden">
-        {/* Left vertical sidebar (desktop) */}
+        {}
         {providers.length > 0 && (
           <div className="hidden sm:flex flex-col w-12 shrink-0 border-r border-line bg-[var(--bg-card)]/40 p-1.5 gap-1.5 items-center" role="tablist" aria-label="Providers">
             <button
@@ -224,7 +217,7 @@ function ModelSheet({ providers, value, onChange, onClose, title, note, closeOnP
           </div>
         )}
 
-        {/* Mobile top tabs */}
+        {}
         {providers.length > 0 && (
           <div className="flex sm:hidden overflow-x-auto p-2 border-b border-line gap-1.5 shrink-0" role="tablist" aria-label="Providers">
             <button
@@ -262,7 +255,7 @@ function ModelSheet({ providers, value, onChange, onClose, title, note, closeOnP
           </div>
         )}
 
-        {/* Center: Search + Models */}
+        {}
         <div className="flex-1 min-w-0 flex flex-col p-3 gap-2 overflow-hidden">
           <input
             className="model-search"
@@ -329,7 +322,7 @@ function ModelSheet({ providers, value, onChange, onClose, title, note, closeOnP
             )}
           </div>
 
-          {/* Mobile bottom traits */}
+          {}
           {hasTraits && (
             <div className="sm:hidden border-t border-line pt-2.5 mt-1 flex flex-col gap-2 shrink-0">
               <div className="text-xs font-medium text-muted">
@@ -366,7 +359,7 @@ function ModelSheet({ providers, value, onChange, onClose, title, note, closeOnP
           )}
         </div>
 
-        {/* Right traits panel (desktop) */}
+        {}
         {hasTraits && (
           <div className="model-traits-col hidden sm:flex flex-col w-52 shrink-0 border-l border-line p-3 gap-3 overflow-y-auto bg-[var(--bg-card)]/20">
             <div className="text-xs font-semibold text-muted tracking-wide uppercase px-1">

@@ -3,14 +3,12 @@ import { appDomain, siteIconUrl } from "../lib/siteIcons";
 
 type Source = string | null | undefined;
 
-/** The logos to try for an app, best first: its own icons, then its site's icon. */
 export function appIconSources(name: string, icons: Source | Source[], domain?: string | null) {
   const known = appDomain(name);
   const candidates = [...(Array.isArray(icons) ? icons : [icons]), known && siteIconUrl(known), domain && siteIconUrl(domain)];
   return [...new Set(candidates.filter((value): value is string => Boolean(value)))];
 }
 
-/** An app's logo. Each source that fails to load gives way to the next, then to the fallback. */
 export function AppIcon({ name, src, domain, fallback, badge }: { name: string; src?: Source | Source[]; domain?: string | null; fallback?: ReactNode; badge?: ReactNode }) {
   const sources = appIconSources(name, src, domain);
   const [failed, setFailed] = useState<string[]>([]);

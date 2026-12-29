@@ -1,6 +1,3 @@
-// Run from web: node tests/highlight-census.mts > ../.research/highlight-census.jsonl
-// Shared premise under test: a synchronous per-line deadline both protects the
-// UI and reliably colors short code despite cold regex compilation/contention.
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -53,7 +50,6 @@ if (!mode) {
         loadMs: Math.round(loadMs), tokenMs: Math.round(performance.now() - start), tokens: tokens.length,
         colors: new Set(tokens.map((token) => token.variants.light?.color)).size,
         exact: tokens.map((token) => token.content).join("") === source.replaceAll("\n", ""),
-        // Keep actual token results so partial first-line coloring is inspectable.
         result: tokens.map((token) => [token.content, token.variants.light?.color]),
       }));
     }

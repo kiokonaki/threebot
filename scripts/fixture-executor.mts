@@ -20,7 +20,6 @@ const stamp = '2026-01-01T12:00:00.000Z';
 const json = (res: http.ServerResponse, status: number, body: unknown) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 const escaped = (value: unknown) => String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[character]);
 
-/** Scripted account storage only. No OAuth provider, credentials or real Executor. */
 export async function startFakeExecutor(port = 0) {
   let origin: string, state: FixtureState;
   const seed = () => {

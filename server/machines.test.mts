@@ -10,7 +10,6 @@ const LOCAL = { environmentId: "this-mac", label: "Air M5", serverVersion: "0.1.
 const link = (environmentId: string, label: string, status: PeerLink["status"], urls = [`https://${environmentId}.ts.net`]): PeerLink =>
   ({ environmentId, label, urls, status, lastReachedAt: "2026-11-10T08:00:00.000Z", lastError: null });
 
-/** Each machine's unauthenticated descriptor, plus a Threebot health check on the NAS. */
 function network(descriptors: Record<string, object>, health: Record<string, string> = {}) {
   const asked: string[] = [];
   const fetcher = async (url: string, init: RequestInit) => {
@@ -44,9 +43,7 @@ test("linked machines come from T3 with status, versions and how the gateway rea
     assert.equal(nas.threebotVersion, "0.1.6");
     assert.equal(nas.lastSeenAt, "2026-11-11T12:00:00.000Z");
     assert.equal(first.machines[0].threebotVersion, "0.1.7");
-    // Only reachable machines are probed, and never with a credential.
     assert.ok(!net.asked.some((url) => url.includes("m4")));
-    // A laptop T3 has seen answer, then stop answering, reads as asleep; the last-seen time stays.
     links = [link("m5", "Air M5 (2)", "reachable", ["https://m5.ts.net"])];
     const laptop = network({ "https://m5.ts.net": { environmentId: "m5", serverVersion: "0.1.9", platform: { machine: "laptop" } } });
     const again = createMachines({ appDir: root, t3Url: "x", version: "0.1.7", fetcher: laptop.fetcher, now: () => now, localDescriptor: async () => LOCAL, listLinks: async () => links, routeFiles: async () => ({}) });
@@ -79,7 +76,6 @@ test("pairing swaps a one-time code for a private direct route the environment r
       localDescriptor: async () => LOCAL, listLinks: async () => [link("nas", "truenas", "reachable", ["http://nas.lan:3773", "https://nas.ts.net"])], routeFiles: async () => ({}) });
     await assert.rejects(machines.pair("nas", "BADCODE"), /pairing code didn't work/);
     assert.deepEqual(await machines.pair("nas", "GOODCODE"), { environmentId: "nas", baseUrl: "https://nas.ts.net" });
-    // The plain-HTTP LAN address never gets the code.
     assert.ok(!net.asked.some((url) => url.startsWith("http://nas.lan") && url.endsWith("/oauth/token")));
     assert.ok(net.asked.includes("https://nas.ts.net/oauth/token"));
     const routes = JSON.parse(await readFile(pairedRoutesFile(root), "utf8"));

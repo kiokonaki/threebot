@@ -9,7 +9,6 @@ const defaultDist = fileURLToPath(new URL('../web/dist/', import.meta.url));
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const urlPath = (parts: string[]) => '/' + parts.map(encodeURIComponent).join('/');
 
-/** Index and all generated assets, including lazy chunks. No timestamps or host paths. */
 export async function createAssetManifest(dist: string = defaultDist) {
   const directory = path.resolve(dist);
   const files: string[][] = [];
@@ -37,7 +36,6 @@ export async function createAssetManifest(dist: string = defaultDist) {
     const name = urlPath(parts);
     let handle;
     try {
-      // Reject a file swapped to a symlink after the directory inspection too.
       handle = await open(path.join(directory, ...parts), constants.O_RDONLY | constants.O_NOFOLLOW);
       if (!(await handle.stat()).isFile()) throw new Error();
       const bytes = await handle.readFile();
@@ -62,7 +60,6 @@ function parseOrigin(value: unknown) {
   return origin;
 }
 
-/** Verify expected build files only; previous hashed assets may remain installed. */
 export async function verifyAssets(dist: string, origin: unknown, { concurrency = 4, timeoutMs = 10_000 }: { concurrency?: number; timeoutMs?: number } = {}) {
   const base = parseOrigin(origin);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 16) throw new Error('Concurrency must be between 1 and 16');

@@ -1,17 +1,10 @@
-// HTTP routes for the Projects page. The caller has already checked the user is signed in.
-//   GET    /api/projects          the whole board, its version and recent activity
-//   POST   /api/projects/items    {items:[...]} create or change items (same rules as the Bots' tool)
-//   POST   /api/projects/delete   {ids:[...]} delete for good
-//   GET    /api/projects/events   a live stream (Server-Sent Events) of every change, from anyone
 
 import type { IncomingHttpHeaders, OutgoingHttpHeaders } from "node:http";
 import type { ProjectStore, ProjectsError } from "./projects.mts";
 
 const HEARTBEAT_MS = 25_000;
 
-/** What the routes read from a request (an http.IncomingMessage, or a test double). */
 export type ProjectsRequest = { method?: string; headers: IncomingHttpHeaders; on(event: "close", listener: () => void): unknown };
-/** What the live stream writes to (an http.ServerResponse, or a test double). */
 export type ProjectsResponse = {
   writeHead(status: number, headers?: OutgoingHttpHeaders): unknown;
   write(chunk: string): unknown;
@@ -19,7 +12,6 @@ export type ProjectsResponse = {
   on(event: "error", listener: () => void): unknown;
 };
 
-/** A write must come from this app's own page, never another website using the user's session. */
 export function sameOrigin(req: { headers: IncomingHttpHeaders }): boolean {
   const origin = req.headers.origin;
   if (!origin) return req.headers["sec-fetch-site"] ? req.headers["sec-fetch-site"] === "same-origin" : true;
@@ -29,10 +21,6 @@ export function sameOrigin(req: { headers: IncomingHttpHeaders }): boolean {
   return host === req.headers.host || (forwarded !== "" && host === forwarded);
 }
 
-/**
- * `checkOrigin` lets the gateway use its own origin policy when it has one.
- * `enabled` is the Settings → Beta switch: while it's off every /api/projects route answers 404.
- */
 export function createProjectRoutes<Req extends ProjectsRequest, Res extends ProjectsResponse>({ projects, send, readBody, requireJson, heartbeatMs = HEARTBEAT_MS, log = () => {}, checkOrigin = sameOrigin, enabled = async () => true }: {
   projects: ProjectStore;
   send: (res: Res, status: number, body: unknown, headers?: Record<string, string>) => void;
@@ -56,7 +44,6 @@ export function createProjectRoutes<Req extends ProjectsRequest, Res extends Pro
       "content-type": "text/event-stream; charset=utf-8",
       "cache-control": "no-store, no-transform",
       connection: "keep-alive",
-      // Proxies must pass each event through as it happens.
       "x-accel-buffering": "no",
       "x-content-type-options": "nosniff",
     });
@@ -68,7 +55,6 @@ export function createProjectRoutes<Req extends ProjectsRequest, Res extends Pro
     req.on("close", close);
     res.on("error", close);
     closers.set(res, () => { close(); res.end(); });
-    // Tell the page which version it's now following, so it can tell whether it missed anything.
     void projects.snapshot().then((snap) => res.write(`event: hello\ndata: ${JSON.stringify({ version: snap.version })}\n\n`)).catch(() => {});
   }
 
@@ -87,7 +73,6 @@ export function createProjectRoutes<Req extends ProjectsRequest, Res extends Pro
     if ((p === "/api/projects/items" || p === "/api/projects/delete") && req.method === "POST") {
       if (!checkOrigin(req)) { send(res, 403, { error: "This change didn't come from the app." }); return true; }
       requireJson(req);
-      // The page's JSON; save() and remove() check what is in it.
       const body = (await readBody(req, 4 << 20)) as { items?: unknown; ids?: unknown } | null | undefined;
       try {
         if (p === "/api/projects/items") {
@@ -108,7 +93,6 @@ export function createProjectRoutes<Req extends ProjectsRequest, Res extends Pro
     return true;
   }
 
-  /** End every open live stream, e.g. when the board is switched off. */
   function closeStreams() {
     for (const close of [...closers.values()]) close();
   }

@@ -8,7 +8,6 @@ import { MessageChannel } from "node:worker_threads";
 import { Window } from "happy-dom";
 import { buildOnce, domWindow, entryChunk, isModule } from "./support.mts";
 
-// Real React DOM, store and section; only HTTP is mocked.
 const channels: MessageChannel[] = [];
 globalThis.MessageChannel = class extends MessageChannel { constructor() { super(); channels.push(this); } };
 const window = domWindow(new Window({ url: "http://connected-apps.test" }));

@@ -8,7 +8,6 @@ export type Bot = {
   shape: string;
   color: string;
   avatarImage?: string | null;
-  /** The Bot's own object look, for `shape: "object:<its id>"`. Unvalidated until read through objectAvatars. */
   avatarDefinition?: unknown;
   section: string | null;
   pinned: boolean;
@@ -20,33 +19,23 @@ export type Bot = {
   createdAt: string;
   updatedAt?: string;
   model?: ModelSelection | null;
-  /** Made from an existing T3 project: it works in that project's folder and keeps its own files in `.bot/`. */
   adopted?: boolean;
-  /** The machine the Bot's folder is on ("local": the gateway's). */
   environmentId?: string;
-  /** This Bot's own "Where coding work runs"; absent or null uses the global setting. */
   codingWork?: CodingWork | null;
-  /** The T3 routine that tidies this Bot's memory; absent means it has never been set up here. */
   memoryTidyRoutineId?: string;
-  /** How Executor answers app approval prompts for this Bot; absent keeps the configured default. */
   executorApproval?: "ask" | "automatic";
 };
 
-/** A T3 project on this machine that could become a Bot. */
 export type AdoptableProject = { id: string; title: string; workspaceRoot: string; environmentId: string; archived: boolean; exists: boolean; git: boolean };
 
-/** A machine as Settings → Machines lists it (server/machines.mts). */
 export type Machine = {
   environmentId: string; label: string; local: boolean; status: "online" | "asleep" | "unreachable" | "expired"; lastSeenAt: string | null;
   t3Version: string | null; threebotVersion: string | null; laptop: boolean;
-  /** local: this machine. direct: a session there (live threads and files). linked: through T3's link. none: link expired. */
   route: "local" | "direct" | "linked" | "none"; paired: boolean; lastError: string | null;
 };
 export type CodingMachine = { environmentId: string; label: string };
-/** Settings → Machines → Where coding work runs. environmentId "local" is the machine Threebot runs on. */
 export type CodingWork = { preferred: CodingMachine | null; fallback: CodingMachine | null };
 
-/** The roster line for a conversation, which T3's shell stream leaves empty. */
 export type ThreadPreview = { kind: "text" | "attachment" | "question" | "sent"; role: "user" | "assistant"; text: string; at: string | null };
 
 export type ThreadMeta = { reactions: Record<string, string[]>; voiceCalls: { at: string; seconds: number }[] };
@@ -58,14 +47,11 @@ export type Settings = {
   accent: "bot" | "black";
   timezone: string;
   autoReview: boolean;
-  /** Requests relayed from the user's other chats and Bots carry their permission. */
   chatPermissions: boolean;
   rules: { alwaysAsk: string[]; allowWithoutAsking: string[] };
   sections: string[];
   defaultModel: ModelSelection | null;
-  /** Settings → Avatar drawing model. Null picks a fast model automatically (see lib/avatarDrawing). */
   avatarDrawingModel?: ModelSelection | null;
-  /** Settings → Beta: experimental features, saved on the server because they change what Bots get. */
   beta: { projects: boolean; settleBotThreads?: boolean };
   codingWork?: CodingWork | null;
 };
@@ -99,22 +85,18 @@ export type ThreadShell = {
   activityRunStatus?: RunStatus | null;
   activeRunId: string | null;
   latestRunId: string | null;
-  /** Missing on older servers; explicit null means no completed latest run. */
   latestRunCompletedAt?: string | null;
   latestRunStartedAt?: string | null;
   latestRunRequestedAt?: string | null;
   modelSelection: ModelSelection;
   runtimeMode: string;
-  /** Optional: older shells omit it. */
   interactionMode?: string;
   pendingRuntimeRequest: { id: string; kind: string; blocking: boolean } | null;
   latestVisibleMessage: { id: string; role: string; text: string; updatedAt: string } | null;
   latestUserMessageAt: string | null;
   lineage: { parentThreadId: string | null; relationshipToParent: string | null; rootThreadId: string; sideChat?: boolean };
-  /** Set when the thread works in its own git worktree instead of the project's folder. */
   worktreePath?: string | null;
   archivedAt: string | null;
-  /** Settlement is an inbox lifecycle, independent of the latest run outcome. */
   settledOverride?: "settled" | "active" | null;
   settledAt?: string | null;
   unsettledAt?: string | null;
@@ -138,7 +120,6 @@ export type Subagent = {
   status: string;
   childThreadId: string | null;
   remoteChild?: { threadId: string; environmentId: string; label?: string };
-  /** The harness and model T3 runs the task on; older servers may omit them. */
   driver?: string | null;
   providerInstanceId?: string | null;
   model?: string | null;
@@ -155,7 +136,6 @@ export type ProjectShell = {
   title: string;
   workspaceRoot: string;
   defaultModelSelection: ModelSelection | null;
-  /** Set in T3 Code; missing on older servers. */
   pinnedAt?: string | null;
   archivedAt?: string | null;
   createdAt: string;
@@ -232,7 +212,6 @@ export type Provider = {
   models: ProviderModel[];
 };
 
-/** Per provider instance, from T3's `server.getConfig().settings.providerModelPreferences`. */
 export type ProviderModelPreferences = Record<string, { hiddenModels: string[]; modelOrder: string[] }>;
 
 export type ScheduledTask = {
@@ -247,14 +226,11 @@ export type ScheduledTask = {
     | { type: "webhook"; [k: string]: unknown };
   projectId: string;
   threadId: string | null;
-  /** Where runs go. T3 versions before thread modes omit it; their bound tasks continue the conversation. */
   threadMode?: "new_thread" | "continue" | "fresh_session";
-  /** The model T3 starts a thread with. A run bound to an existing thread follows that thread's model instead. */
   modelSelection?: ModelSelection;
   runtimeMode?: string;
   interactionMode?: string;
   workspaceStrategy?: unknown;
-  /** Stamped on each run's message. T3 keeps createdBy from creation but overwrites creationSource on every save, so edits send back what is stored. */
   createdBy?: "user" | "agent" | "system";
   creationSource?: "web" | "mobile" | "mcp" | "provider" | "server";
   nextRunAt?: string | null;
@@ -262,7 +238,6 @@ export type ScheduledTask = {
   lastRunStatus?: string | null;
   lastRunError?: string | null;
   runCount?: number;
-  /** Why T3 won't run this task at all, such as an administrator's policy. */
   blockedByPolicy?: string;
 };
 

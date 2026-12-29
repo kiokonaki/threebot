@@ -20,7 +20,6 @@ export function avatarShape(name: string) {
 }
 
 const BLACK = "light-dark(#000000, #FFFFFF)";
-/** The fill for a stored colour: a palette name or "#rrggbb". Anything else is teal. */
 export function botColor(name: string | undefined) {
   if (name === "black") return BLACK;
   if (isNamedColor(name)) return COLORS[name];
@@ -28,7 +27,6 @@ export function botColor(name: string | undefined) {
 }
 export { isCustomColor };
 
-/** Text in a Bot's colour, such as its name in a mention, kept readable on both themes. */
 export function botTextColor(name: string | undefined) {
   const fill = botColor(name);
   if (fill === BLACK) return fill;
@@ -36,7 +34,6 @@ export function botTextColor(name: string | undefined) {
   return light === dark ? light : `light-dark(${light}, ${dark})`;
 }
 
-/** A user bubble in the Bot's colour, or null for the default bubble (colours that read as neutral or vanish into a page). */
 export function bubbleColors(name: string | undefined) {
   if (name === "white" || name === "gray" || name === "black") return null;
   const fill = botColor(name);
@@ -47,22 +44,17 @@ export function bubbleColors(name: string | undefined) {
 
 const EYE_BG = "var(--bot-eye-bg, var(--bg-chat))";
 const pair = (light: string | null, dark: string | null, fallback: string) => light === dark ? light ?? fallback : `light-dark(${light ?? fallback}, ${dark ?? fallback})`;
-/** How a fill stays readable on the page in each theme: CSS colours, or null where nothing is needed. */
 export function fillInk(fill: string) {
   if (!fill.startsWith("#")) return null;
   const { light, dark } = avatarInk(fill);
   return {
     edge: light.edge || dark.edge ? pair(light.edge, dark.edge, "transparent") : null,
-    // Cut-out eyes show the page, so a fill close to the page gets painted eyes instead.
     eye: light.eye || dark.eye ? pair(light.eye, dark.eye, EYE_BG) : null,
-    // An untouched fill stays exactly as given.
     ink: light.ink === dark.ink && light.ink === normalizeHex(fill) ? fill : pair(light.ink, dark.ink, fill),
   };
 }
-/** Whether this fill paints its eyes (true) or cuts them out (false): switching rebuilds the character. */
 export const paintsEyes = (fill: string) => !!fillInk(fill)?.eye;
 
-/** The outline, eye and overlay colours for a fill, on an existing character. */
 export function applyInk(svg: SVGSVGElement, character: Pick<Character, "parts">, fill: string) {
   const ink = fillInk(fill);
   const { body, eyes } = character.parts();
@@ -100,8 +92,6 @@ export function createCharacter(svg: SVGSVGElement, props: { shape: string; stat
     skin.setSize(props.size);
     return {
       setState(state, options) { character.setState(state, options); skin.setState(state); },
-      // Special editions own their silhouette and palette. AvatarPlayer rebuilds
-      // the character when entering or leaving a special edition.
       setShape() {},
       setInk() {},
       setSize(size) { character.setSize(size); skin.setSize(size); },

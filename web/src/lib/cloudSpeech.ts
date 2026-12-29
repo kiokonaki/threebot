@@ -1,5 +1,3 @@
-// Dictation transcribed by OpenAI or Gemini through the gateway, which holds the API key.
-// The browser records (see t3Speech's startRecording), encodes 16 kHz mono WAV and posts it.
 import { api } from "./api";
 import { SPEECH_SAMPLE_RATE } from "./t3Speech";
 
@@ -18,7 +16,6 @@ export const PROVIDER_LABELS: Record<CloudProvider, string> = { openai: "OpenAI"
 export const cloudTranscription = () => api.cloudTranscription();
 export const saveCloudTranscription = (patch: CloudTranscriptionPatch) => api.saveCloudTranscription(patch);
 
-/** 16-bit PCM WAV: both providers accept it, and it is half the size of Float32. */
 export function encodeWav(pcm: Float32Array, sampleRate = SPEECH_SAMPLE_RATE): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(44 + pcm.length * 2);
   const view = new DataView(bytes.buffer);

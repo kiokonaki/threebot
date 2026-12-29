@@ -1,22 +1,14 @@
-// Compresses the static bundle on the way out. The gateway is what Tailscale and the LAN reach
-// directly. Cache encoded bytes so concurrent installs can share compression work.
 import { brotliCompress, constants, gzip, type BrotliOptions, type ZlibOptions } from "node:zlib";
 
 export type StaticEncoding = "br" | "gzip";
 
-/** Types that are text. Images, video and woff2 are already compressed. */
 const COMPRESSIBLE = new Set([".html", ".js", ".mjs", ".css", ".svg", ".json", ".webmanifest", ".txt", ".map"]);
-/** Below this, the header and the encoder's own overhead cost more than they save. */
 const MIN_BYTES = 1024;
 
 export function isCompressible(extension: string, size: number): boolean {
   return size >= MIN_BYTES && COMPRESSIBLE.has(extension.toLowerCase());
 }
 
-/**
- * Picks the best coding the client accepts, honouring q-values: `br;q=0` is a refusal, not an
- * acceptance, and `*` only covers codings the header does not name. Missing header means identity.
- */
 export function pickEncoding(acceptEncoding: string | undefined, compressible = true): StaticEncoding | "identity" | "unacceptable" {
   if (!acceptEncoding) return "identity";
   const weights = new Map<string, number>();
@@ -49,10 +41,6 @@ export function encodeBody(raw: Buffer, encoding: StaticEncoding): Promise<Buffe
   });
 }
 
-/**
- * Bounded store of encoded bodies. Two requests for the same file share one compression, and the
- * oldest entry is dropped when the budget is spent (the whole bundle encodes to ~4 MB).
- */
 export function createCompressionCache(limitBytes = 24 * 1024 * 1024) {
   const entries = new Map<string, Buffer>();
   const pending = new Map<string, Promise<Buffer>>();
@@ -68,7 +56,7 @@ export function createCompressionCache(limitBytes = 24 * 1024 * 1024) {
     async get(key: string, load: () => Promise<Buffer>): Promise<Buffer> {
       const hit = entries.get(key);
       if (hit) {
-        entries.delete(key); // re-inserting marks it as most recently used
+        entries.delete(key);
         entries.set(key, hit);
         return hit;
       }

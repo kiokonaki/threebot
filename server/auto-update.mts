@@ -1,17 +1,10 @@
-// Settings → Updates → "Update automatically". The setting and what happened are kept in one small
-// JSON file next to the app's other files, so they work with no browser open and survive the restart
-// an update causes. The background check (startUpdateChecks) hands each answer to `consider`; this
-// file decides whether now is a good time, and the gateway installs the same way its Update button does.
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 
-/** An update that hasn't restarted us by then failed (on Linux the gateway can't see the updater exit). */
 export const PENDING_MS = 30 * 60 * 1000;
-/** How long a release waits for Bots to go quiet before the automatic update stops waiting for it. */
 export const MAX_WAIT_MS = 24 * 60 * 60 * 1000;
 const BUSY = new Set(["preparing", "queued", "starting", "running", "waiting"]);
 
-/** The fields of a T3 thread this file reads. */
 export interface BotThread {
   id: string;
   projectId?: string | null;
@@ -21,7 +14,6 @@ export interface BotThread {
   archivedAt?: string | null;
   lineage?: { rootThreadId?: string | null; parentThreadId?: string | null } | null;
 }
-/** The fields of a Bot this file reads. */
 export interface BotRef {
   projectId?: string | null;
   mainThreadId?: string | null;
@@ -30,7 +22,6 @@ export interface BotRef {
 }
 
 export interface AutoUpdateNotice { kind: "updated" | "rolledBack" | "failed" | "waited"; version: string; from: string; url: string; at: string }
-/** What auto-update.json holds. */
 export interface AutoUpdateState {
   auto: boolean;
   pending?: { from: string; to: string; url: string; at: string } | null;
@@ -40,20 +31,13 @@ export interface AutoUpdateState {
   notice?: AutoUpdateNotice | null;
 }
 export type AutoUpdateStore = ReturnType<typeof createAutoUpdateStore>;
-/** The fields of an update check's answer (release.mts's UpdateStatus) this file reads. */
 type CheckResult = { checkedAt?: string | null; error?: string | null; updateAvailable?: boolean; latest?: { version: string; url: string } | null };
 
-/**
- * Bot threads that a restart would interrupt: running, or waiting on an approval or question.
- * A shared project still blocks an automatic restart while a thread there is busy.
- * The restart guard stays conservative even when routine ownership is unknown.
- */
 export function busyBotThreads<T extends BotThread>(threads: T[], bots: BotRef[]): T[] {
   return botThreads(threads, bots.map(({ projectId, mainThreadId }) => ({ projectId, mainThreadId }))).filter((thread) => !thread.archivedAt
     && (Boolean(thread.pendingRuntimeRequest) || BUSY.has(thread.activityRunStatus ?? thread.status)));
 }
 
-/** Find a thread's owner by explicit identity or lineage, then by a Threebot-managed project. */
 export function botThreadOwner<T extends BotRef>(bots: T[]) {
   const projects = new Map<string, T>();
   const roots = new Map<string, T>();
@@ -77,7 +61,6 @@ export function createAutoUpdateStore(file: string) {
   let chain: Promise<unknown> = Promise.resolve();
   return {
     read,
-    /** Apply `change(state)` and save; changes run one at a time. */
     update(change: (state: AutoUpdateState) => Partial<AutoUpdateState>): Promise<AutoUpdateState> {
       const next = chain.then(async () => {
         const s = await read();
@@ -93,11 +76,6 @@ export function createAutoUpdateStore(file: string) {
   };
 }
 
-/**
- * `install(version)` starts the updater (download, SHA256SUMS, swap, restart, roll back) and resolves
- * once it's running; `onExit` from the gateway reports an updater that ended while this process lives,
- * which only happens when it failed before swapping. `isBusy()` resolves to the busy Bot threads.
- */
 export function createAutoUpdater({ store, version, isBusy, install, installed = () => false, now = Date.now, maxWaitMs = MAX_WAIT_MS, log = () => {} }: {
   store: AutoUpdateStore;
   version: string;
@@ -110,7 +88,6 @@ export function createAutoUpdater({ store, version, isBusy, install, installed =
 }) {
   let lastCheckedAt: string | null = null, running = false;
 
-  /** On start-up: an update this gateway's predecessor began either worked (we run its version) or didn't. */
   async function settle() {
     const s = await store.read();
     if (!s.pending) return s;
@@ -120,13 +97,11 @@ export function createAutoUpdater({ store, version, isBusy, install, installed =
       log(`auto-update: now running ${to} (was ${from})`);
       return store.update(() => ({ pending: null, waiting: null, notice: { kind: "updated", version: to, from, url, at } }));
     }
-    // Still on the old version: the new one was installed and didn't start (rolled back), or never got that far.
     const kind = installed(to) ? "rolledBack" : "failed";
     log(`auto-update: ${to} ${kind === "rolledBack" ? "didn't start, rolled back" : "failed"}; staying on ${version}`);
     return store.update((cur) => ({ pending: null, waiting: null, skip: [...new Set([...(cur.skip ?? []), to])], notice: { kind, version: to, from: version, url, at } }));
   }
 
-  /** Called with every answer from the background check; acts at most once per new check. */
   async function consider(result: CheckResult | null | undefined) {
     if (!result?.checkedAt || result.checkedAt === lastCheckedAt) return;
     lastCheckedAt = result.checkedAt;
@@ -159,7 +134,6 @@ export function createAutoUpdater({ store, version, isBusy, install, installed =
     }
   }
 
-  /** The updater ended without restarting us (download or checksum failed): don't retry that release. */
   async function failed(target: string, error: unknown) {
     running = false;
     const s = await store.read();
@@ -171,7 +145,6 @@ export function createAutoUpdater({ store, version, isBusy, install, installed =
   return {
     settle, consider, failed,
     async status() { const s = await store.read(); return { auto: Boolean(s.auto), waiting: s.waiting ?? null, notice: s.notice ?? null }; },
-    /** Turning it on (again) gives a release that was given up on another chance. */
     setAuto: (auto: unknown) => store.update(() => ({ auto: Boolean(auto), waiting: null, gaveUp: null })),
     dismiss: (at?: string | null) => store.update((cur) => (cur.notice && (!at || cur.notice.at === at) ? { notice: null } : {})),
   };

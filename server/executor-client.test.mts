@@ -30,7 +30,6 @@ async function fixture(t: TestContext) {
   const server = http.createServer(async (req, res) => {
     const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(chunk);
     const bodyText = Buffer.concat(chunks).toString();
-    // T3 Code probes / on every new local port; the client never requests it.
     if (req.url !== '/') state.requests.push({ path: req.url!, method: req.method!, authorization: req.headers.authorization, body: bodyText });
     if (state.fault === 'unauth') return json(res, 401, { error: TOKEN });
     if (state.fault === 'forbidden') return json(res, 403, { error: TOKEN });

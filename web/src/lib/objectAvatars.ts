@@ -3,8 +3,6 @@ import gallery from "../../../server/object-avatars.json";
 import type { AvatarState } from "./character";
 import type { Bot } from "./types";
 
-// Object looks from Open Bot Avatar. Definitions can come from agents, and the renderer writes
-// them with innerHTML, so only validateAvatar's rebuilt output ever reaches it.
 const PREFIX = "object:";
 const checked = new WeakMap<object, AvatarDefinition | null>();
 
@@ -24,7 +22,6 @@ export function safeDefinition(value: unknown): AvatarDefinition | null {
 }
 
 type Owner = Pick<Bot, "shape" | "avatarDefinition">;
-/** Gallery objects first, so a Bot's own file can't restyle another Bot's object. */
 export function objectDefinition(shape: string, owners: Iterable<Owner>) {
   const id = shape.slice(PREFIX.length);
   const known = builtIn.get(id);
@@ -37,7 +34,6 @@ export function objectDefinition(shape: string, owners: Iterable<Owner>) {
   return null;
 }
 
-/** Objects Bots have drawn for themselves, deduplicated, excluding the built-in gallery. */
 export function sharedObjects(bots: Iterable<Owner>): AvatarDefinition[] {
   const found = new Map<string, AvatarDefinition>();
   for (const bot of bots) {
@@ -48,7 +44,6 @@ export function sharedObjects(bots: Iterable<Owner>): AvatarDefinition[] {
   return [...found.values()];
 }
 
-/** Pasted JSON becomes a definition with its own id, or a sentence saying what's wrong. */
 export function importDefinition(json: string): { ok: true; definition: AvatarDefinition } | { ok: false; error: string } {
   let parsed: unknown;
   try { parsed = JSON.parse(json); }
@@ -62,15 +57,10 @@ export function importDefinition(json: string): { ok: true; definition: AvatarDe
 
 const THINKING: AvatarState[] = ["thinking", "searching", "working", "listening", "loading", "dictating", "writing", "sending", "receiving", "uploading", "spawning", "waiting", "radar", "orbit", "progress"];
 const HAPPY: AvatarState[] = ["happy", "excited", "celebrate", "proud", "laughing", "playful", "humming", "bouncing"];
-/** The object renderer has three moods; the ball's full range of states stays on the ball. */
 export function objectMood(state: AvatarState): AvatarMotion {
   return THINKING.includes(state) ? "thinking" : HAPPY.includes(state) ? "happy" : "idle";
 }
 
-/**
- * Hex colors for a still avatar. Live canvases take CSS colors since Open Bot Avatar 0.2, but stills
- * go through renderAvatarSvg, which only accepts hex, so CSS colors (and the eye cut-out) resolve here.
- */
 export function objectColors(element: HTMLElement, css: string, eye: string) {
   const resolve = (value: string, fallback: string) => {
     element.style.color = value;

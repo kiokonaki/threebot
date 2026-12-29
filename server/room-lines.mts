@@ -1,6 +1,3 @@
-// The pure part of a room turn: who is addressed, how a line reads, when a reply is a pass, and
-// which turn item is the reply. Shared with the web the same way mention-rules.mts is, so the
-// composer, the view and the engine agree on what `@Name` means.
 import { mentionsInText } from "./mention-rules.mts";
 
 export type RoomAuthor = { kind: "user" } | { kind: "bot"; slug: string; name: string };
@@ -9,19 +6,13 @@ export type RoomLine = {
   at: string;
   author: RoomAuthor;
   text: string;
-  /** Set when this line answers another one: `Name` of the author being answered. */
   replyToName?: string | null;
 };
 
 export type RoomMemberName = { slug: string; name: string };
 
-/** `@all` / `@everyone` address every member; the same code fences and boundaries apply. */
 const EVERYONE = "everyone";
 
-/**
- * The members a user message addresses.
- * `mentions` wins when the composer resolved it; otherwise the text is parsed with the shared rules.
- */
 export function addressedMembers(text: string, members: RoomMemberName[], policy: "anywhere" | "leading"): { slugs: string[]; all: boolean } {
   const names = members.map((member) => member.name).concat([EVERYONE]);
   const matched = mentionsInText(text, names, policy);
@@ -35,19 +26,16 @@ export function addressedMembers(text: string, members: RoomMemberName[], policy
   return { slugs: [...new Set(slugs)], all: false };
 }
 
-/** A member with nothing to add answers exactly `(pass)`; the room line and the push skip it. */
 export function isPass(text: string): boolean {
   return /^\(?\s*pass\s*\)?$/i.test(text.trim());
 }
 
-/** One line of the transcript as the room and the prompt show it. */
 export function formatRoomLine(line: RoomLine): string {
   const who = line.author.kind === "user" ? "User" : line.author.name;
   const quote = line.replyToName ? `[replying to ${line.replyToName}] ` : "";
   return `${who}: ${quote}${clip(line.text, 1_200)}`;
 }
 
-/** Cuts long text with an ellipsis. Line breaks stay: pasted lists and code keep their shape. */
 export function clip(text: string, max: number): string {
   const clean = text.trim();
   return clean.length > max ? `${clean.slice(0, Math.max(0, max - 1))}…` : clean;
@@ -61,23 +49,16 @@ export type ReplyItem = {
   status?: string;
   text?: unknown;
   messageId?: string;
-  /** A user message's files, already claimed by the thread that received them. */
   attachments?: unknown[];
   completedAt?: string | null;
   updatedAt?: string | null;
-  /** `subagent` rows: the child thread a run delegated to, and how it is doing. */
   subagentId?: string | null;
   childThreadId?: string | null;
   title?: string | null;
-  /** `notification` rows: what woke the run, e.g. a delegated task finishing. */
   source?: { kind?: string | null; childThreadId?: string | null; taskIds?: string[] } | null;
   outcome?: string;
 };
 
-/**
- * The reply of a run: the last completed assistant message that belongs to it.
- * Tool rows, questions and reasoning are not replies.
- */
 export function pickReply(items: ReplyItem[], runId: string | null | undefined): { id: string; text: string; at: string | null } | null {
   if (!runId) return null;
   const assistant = items.filter((item) =>
@@ -119,7 +100,6 @@ type ChainState = {
   stalled: boolean;
 };
 
-/** Follow only wake-up runs attributed to children of this dispatch. The set bounds the walk. */
 export function chainReply(items: ReplyItem[], runs: ChainRun[], root: string, now = Date.now(), tasks: ChainTask[] = []) {
   const runsById = new Map(runs.map((run) => [run.id, run]));
   const tasksById = new Map(tasks.map((task) => [task.id, task]));
@@ -183,7 +163,6 @@ export function chainReply(items: ReplyItem[], runs: ChainRun[], root: string, n
           }
           continue;
         }
-        // T3 can steer into another run. A standalone wake must have started its run.
         const messageId = runsById.get(wakeId)?.userMessageId;
         if (messageId && notification.id !== `turn-item:message:${encodeURIComponent(messageId)}` && notification.messageId !== messageId) continue;
         seen.add(wakeId);
@@ -213,8 +192,6 @@ export function chainReply(items: ReplyItem[], runs: ChainRun[], root: string, n
   const settled = !pending && !missingWake && wakeOver;
   const stalled = !pending && missingWake && wakeOver && lastUndelivered > 0 && now - lastUndelivered >= DELEGATION_GRACE_MS;
   const chain: ChainState = { runIds, children, settled, stalled };
-  // A run that sent out background work may have ended with an acknowledgement.
-  // Use the last wake-up after the chain settles, including a deliberate pass.
   const answerRun = [...completionRuns].sort((a, b) =>
     (runsById.get(a)?.ordinal ?? 0) - (runsById.get(b)?.ordinal ?? 0)
     || (Date.parse(runsById.get(a)?.completedAt ?? "") || 0) - (Date.parse(runsById.get(b)?.completedAt ?? "") || 0)
@@ -227,7 +204,6 @@ export function chainReply(items: ReplyItem[], runs: ChainRun[], root: string, n
   return { chain, answerStatus, completedAt, reply: reply ? { ...reply, runId: answerRun } : null };
 }
 
-/** Read the answer the room published, or a settled answer that arrived after its deadline. */
 export function recordedRoomReply(
   items: ReplyItem[], runs: ChainRun[],
   part: { runId: string | null; replyRunId?: string; replyItemId?: string; status?: string; delegationTimedOut?: boolean },

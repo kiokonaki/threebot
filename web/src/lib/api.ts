@@ -8,7 +8,6 @@ async function session(): Promise<Session> {
   const timer = setTimeout(() => controller.abort(), 15_000);
   try {
     const response = await fetch("/api/session", { signal: controller.signal, redirect: "manual", cache: "no-store" });
-    // Cloudflare Access answers an ended session with a redirect to its login host.
     if (response.type === "opaqueredirect") return { authenticated: false, passwordRequired: false, accessLogin: true };
     if (!response.ok || response.redirected || response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") throw new Error("Couldn't verify your session.");
     const value: unknown = await response.json();
@@ -31,9 +30,7 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-/** What the last automatic update did, until the app has shown it once. */
 export type UpdateNotice = { kind: "updated" | "rolledBack" | "failed" | "waited"; version: string; from: string; url: string; at: string };
-/** A release as the gateway passes it on; `notes` is the raw GitHub body, parsed by lib/releaseNotes. */
 export type ReleaseInfo = { version: string; url: string; notes: string; publishedAt: string | null };
 export type SystemInfo = { version: string; installed: boolean; service: boolean; latest: ReleaseInfo | null; current?: ReleaseInfo | null; updateAvailable: boolean; error: string | null; checkedAt: string | null;
   auto: boolean; waiting: { version: string; since: number } | null; notice: UpdateNotice | null };
@@ -45,11 +42,9 @@ export type AccessState = {
   cloudflareAccess: { emails: string[] } | null;
 };
 
-/** Settings → Usage stats. `choice` is null until the user has answered the one-time question. */
 export type TelemetryStatus = { enabled: boolean; choice: boolean | null; asked: boolean; blockedBy: "DO_NOT_TRACK" | "THREEBOT_TELEMETRY" | null;
   installId: string; lastSentAt: string | null; lastAttemptAt: string | null; lastError: string | null; endpoint: boolean };
 
-/** One message of a thread on another machine, as T3's t3_thread_read returns it. */
 export type RemoteItem = { position: number; itemId: string; type: string; createdBy?: string; text?: string | null; textTruncated?: boolean; updatedAt?: string; status?: string };
 export type RemoteRead = {
   thread: { threadId: string; title: string; status: string; itemCount: number; activeRunId: string | null; pendingRequestCount?: number; updatedAt: string } | null;
@@ -98,10 +93,8 @@ export const api = {
   addVoiceCall: (threadId: string, seconds: number) => req<ThreadMeta>("/api/thread-meta/voice-calls", { method: "POST", body: JSON.stringify({ threadId, seconds }) }),
 };
 
-/** The JSON request helper `api` uses, shared with modules that own their own routes. */
 export { req as apiRequest };
 
-/** Behind Cloudflare Access, signing out means ending the Access session too. Ask before the local session goes. */
 export async function signOutTarget() {
   try { return (await api.config()).accessLogout ? "/cdn-cgi/access/logout" : "/"; } catch { return "/"; }
 }

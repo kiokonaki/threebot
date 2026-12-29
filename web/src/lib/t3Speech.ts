@@ -1,9 +1,3 @@
-// Dictation transcribed by T3 Code (0.1.8 nightly and later) instead of the browser.
-// The browser records, the gateway's /t3 proxy carries the audio to the T3 server,
-// a local model there transcribes it and the server discards the audio.
-// Contract: POST /api/voice/transcribe with a 4-byte little-endian JSON length, the
-// options JSON, then 16 kHz mono Float32 PCM, at most five minutes. Older servers lack
-// the `voiceTranscription` capability, so Threebot keeps using the browser there.
 import { t3http } from "./t3";
 
 export const SPEECH_SAMPLE_RATE = 16_000;
@@ -11,20 +5,17 @@ export const MAX_SPEECH_SECONDS = 5 * 60;
 
 export type DictationEngine = "browser" | "t3";
 
-/** T3 when chosen, or when the browser can't recognise speech; otherwise the browser. */
 export function dictationEngine({ browser, t3, preferT3 }: { browser: boolean; t3: boolean; preferT3: boolean }): DictationEngine | null {
   if (t3 && (preferT3 || !browser)) return "t3";
   return browser ? "browser" : null;
 }
 
-/** T3's models list base languages: "es-ES" is "es". */
 export function speechLanguage(lang: string) {
   const base = lang.split(/[-_]/)[0].toLowerCase();
   return /^[a-z]{2,3}$/.test(base) ? base : "auto";
 }
 
 const SPACELESS = new Set(["ja", "zh", "yue", "th", "lo", "km", "my"]);
-/** Adds spoken text after the draft, with a space only where the language uses one. */
 export function appendDictation(draft: string, spoken: string, lang: string) {
   const base = draft.trimEnd();
   if (!base) return spoken;
@@ -37,7 +28,6 @@ export type T3SpeechStatus =
 
 const SETUP = "Choose a speech model in T3 Code → Settings → Voice.";
 
-/** Why the server can't transcribe this language now, or null when it can. */
 export function speechProblem(status: T3SpeechStatus, language: string): string | null {
   if (!status.supported) return `T3 Code can't transcribe on this server: ${status.reason}`;
   if (status.state === "missing-model") return `T3 Code has no speech model yet. ${SETUP}`;
@@ -51,7 +41,6 @@ export function speechStatus(signal?: AbortSignal) {
   return t3http<T3SpeechStatus>("/api/voice/status", { signal });
 }
 
-/** The request body T3 decodes: options length, options JSON, then raw PCM. */
 export function encodeTranscription(pcm: Float32Array, language: string): Uint8Array<ArrayBuffer> {
   const options = { speechLanguage: language, speechTranslateToEnglish: false, speechCustomWords: [], speechRemoveFillerWords: true, speechSilenceFiltering: true };
   const metadata = new TextEncoder().encode(JSON.stringify(options));
@@ -87,7 +76,6 @@ export async function transcribe(pcm: Float32Array, language: string, signal?: A
 
 export type Recording = { stop: () => Promise<Float32Array>; cancel: () => void };
 
-/** Records the microphone until stopped. `onLimit` fires shortly before T3's five-minute cap. */
 export async function startRecording(onLimit: () => void): Promise<Recording> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
   let recorder: MediaRecorder;
@@ -113,7 +101,6 @@ export async function startRecording(onLimit: () => void): Promise<Recording> {
   };
 }
 
-/** Decodes whatever the browser recorded (WebM, Ogg or MP4) to 16 kHz mono Float32. */
 async function toSpeechPcm(blob: Blob) {
   if (!blob.size) return new Float32Array(0);
   const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -123,7 +110,6 @@ async function toSpeechPcm(blob: Blob) {
   finally { void context.close(); }
   const frames = Math.min(Math.ceil(decoded.duration * SPEECH_SAMPLE_RATE), SPEECH_SAMPLE_RATE * MAX_SPEECH_SECONDS);
   if (!frames) return new Float32Array(0);
-  // Rendering offline at 16 kHz resamples and mixes down to one channel.
   const offline = new OfflineAudioContext(1, frames, SPEECH_SAMPLE_RATE);
   const source = offline.createBufferSource();
   source.buffer = decoded;
@@ -132,7 +118,6 @@ async function toSpeechPcm(blob: Blob) {
   return clampPcm((await offline.startRendering()).getChannelData(0));
 }
 
-/** T3 refuses samples outside [-1, 1], and decoding or resampling can overshoot. */
 export function clampPcm(pcm: Float32Array) {
   for (let i = 0; i < pcm.length; i++) {
     const sample = pcm[i];

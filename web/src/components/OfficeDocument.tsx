@@ -18,13 +18,11 @@ function rangeTsv(rows: string[][], top: number, bottom: number, left: number, r
   return lines.join("\n");
 }
 
-/** Read-only .xlsx and .docx preview. A file the parser refuses explains why; the sheet keeps its original-file link. */
 export default function OfficeDocument({ data, kind, onError, onRows }: { data: ArrayBuffer; kind: "sheet" | "doc"; onError: (error: unknown) => void; onRows?: (count: number, truncated: boolean) => void }) {
   const [parsed, setParsed] = useState<Parsed | null>(null);
   useEffect(() => {
     let live = true;
     setParsed(null);
-    // The parser and fflate load only when an Office file is opened.
     import("../lib/office").then(async ({ parseXlsx, parseDocx, OfficeFileError }) => {
       try {
         const next: Parsed = kind === "sheet" ? { kind, workbook: await parseXlsx(data) } : { kind, document: await parseDocx(data) };
@@ -57,7 +55,7 @@ function readHintCollapsed() {
 }
 
 function storeHintCollapsed(collapsed: boolean) {
-  try { localStorage.setItem(HINT_COLLAPSED_KEY, collapsed ? "1" : "0"); } catch { /* storage may be unavailable */ }
+  try { localStorage.setItem(HINT_COLLAPSED_KEY, collapsed ? "1" : "0"); } catch {  }
 }
 
 function copyKeyLabel() {

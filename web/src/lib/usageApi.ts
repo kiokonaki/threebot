@@ -5,7 +5,6 @@ export type UsageWindow = { id: string; label: string; percent: number; resetsAt
 export type ProviderUsage = { id: string; name: string; kind: string; windows: UsageWindow[]; checkedAt: string | null; unavailable: boolean; resetCredits: number | null; externalUrl: string | null };
 export function parseProviderUsage(value: unknown): ProviderUsage[] {
   return providerRecords(value).flatMap((provider) => {
-    // A disabled provider can still carry a stale limits record.
     if (provider.enabled === false || typeof provider.instanceId !== "string" || typeof provider.displayName !== "string" || !isRecord(provider.usageLimits)) return [];
     const limits = provider.usageLimits;
     const windows = (Array.isArray(limits.windows) ? limits.windows : []).flatMap((window): UsageWindow[] => {
@@ -18,7 +17,6 @@ export function parseProviderUsage(value: unknown): ProviderUsage[] {
   });
 }
 
-/** The native reset wording: the time left, in its largest whole unit. */
 export function resetsIn(iso: string, now = Date.now()) {
   const minutes = Math.ceil((Date.parse(iso) - now) / 60_000);
   if (minutes <= 0) return "Resets soon";
@@ -31,7 +29,6 @@ export const peakUsage = (providers: ProviderUsage[]) => {
   return percents.length ? Math.round(Math.max(...percents)) : null;
 };
 
-/** One aggregated ledger row, as the gateway's /api/usage/bots returns it. */
 export type UsageRow = { day: string; bot: string; source: "you" | "routine" | "bot"; model: string; input: number; cached: number; cacheWrite: number; output: number; turns: number };
 export type BotUsage = { since: string; until: string; timeZone: string; ledgerSince: string; days: string[]; rows: UsageRow[] };
 export type UsageAccount = { account: string; input: number; cached: number; cacheWrite: number; output: number; costUsd: number; unpricedRecords: number };
@@ -39,10 +36,8 @@ export type UsageAccounts = { since: string; until: string; timeZone: string; ac
 export const readBotUsage = (days: 7 | 30) => apiRequest<BotUsage>(`/api/usage/bots?days=${days}`);
 export const readUsageAccounts = (days: 7 | 30) => apiRequest<UsageAccounts>(`/api/usage/accounts?days=${days}`);
 
-/** Everything charged as input, cache reads and writes included (output never is). */
 export const totalIn = (row: Pick<UsageRow, "input" | "cached" | "cacheWrite">) => row.input + row.cached + row.cacheWrite;
 
-/** 1.2M / 340k / 980 */
 export const formatTokens = (n: number) => {
   if (n >= 1e9) { const b = n / 1e9; return `${b >= 10 ? Math.round(b) : b.toFixed(1)}B`; }
   if (n >= 1e6) { const m = n / 1e6; return `${m >= 10 ? Math.round(m) : m.toFixed(1)}M`; }
@@ -52,7 +47,6 @@ export const formatTokens = (n: number) => {
 
 export type UsageSeries = { key: string; name: string; inp: number[]; out: number[]; totalIn: number; totalOut: number; color?: string };
 
-/** Rows as at most four series (largest first by in+out, the rest folded into "Other"), with per-day arrays aligned to `days`. */
 export function groupUsage(rows: readonly UsageRow[], by: "bot" | "source" | "model", names: Record<string, string> = {}, days: readonly string[] = []): UsageSeries[] {
   const empty = () => Array.from({ length: days.length }, () => 0);
   const buckets = new Map<string, UsageSeries>();
@@ -61,7 +55,6 @@ export function groupUsage(rows: readonly UsageRow[], by: "bot" | "source" | "mo
     let series = buckets.get(key);
     if (!series) { series = { key, name: names[key] ?? key, inp: empty(), out: empty(), totalIn: 0, totalOut: 0 }; buckets.set(key, series); }
     const at = days.indexOf(row.day);
-    // Cache reads are input the model processed; leaving them out makes cache-heavy Bots look idle.
     const inp = totalIn(row);
     if (at >= 0) { series.inp[at] += inp; series.out[at] += row.output; }
     series.totalIn += inp; series.totalOut += row.output;
@@ -81,11 +74,9 @@ export function groupUsage(rows: readonly UsageRow[], by: "bot" | "source" | "mo
 export type UsageLimitRow = { provider: string; kind: string; percent: number; resetsAt: string | null };
 export type UsageLimitCard = { title: string; rows: UsageLimitRow[] };
 
-/** Provider windows as cards: session and weekly together, every other window under its provider. */
 export function limitGroups(providers: readonly ProviderUsage[]): UsageLimitCard[] {
   const session: UsageLimitRow[] = [], weekly: UsageLimitRow[] = [], others = new Map<string, UsageLimitRow[]>();
   for (const provider of providers) for (const window of provider.windows) {
-    // "Weekly · Fable" or "Go · Session" keep their extra words, so two windows of one provider stay apart.
     const extra = window.label.split("·").map((part) => part.replace(/\b(this|current|rolling|session|weekly|week|monthly|month|daily|day|hourly|hour|\d+-hour|\d+h)\b/gi, "").trim()).filter(Boolean).join(" · ");
     const row: UsageLimitRow = { provider: extra ? `${provider.name} · ${extra}` : provider.name, kind: provider.kind, percent: window.percent, resetsAt: window.resetsAt };
     const text = `${window.label} ${window.id}`.toLowerCase();

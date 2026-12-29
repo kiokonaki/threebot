@@ -9,8 +9,6 @@ import { Window } from 'happy-dom';
 import { buildOnce, domWindow, entryChunk } from './support.mts';
 import { fileURLToPath } from "node:url";
 
-// Real React lifecycle with controlled scroll metrics. Browser geometry and
-// native scrolling still require the real fixture comparison.
 const window = domWindow(new Window({ url: 'http://chat-scroll.test', width: 390, height: 844 }));
 for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'Event', 'localStorage', 'location', 'requestAnimationFrame', 'cancelAnimationFrame', 'IntersectionObserver']) {
   Object.defineProperty(globalThis, key, { configurable: true, value: window[key] });
@@ -179,7 +177,6 @@ test('viewport-only height changes keep bottom followers at latest and leave rea
   await render(); assert.equal(scroller().scrollTop, 700);
   const resizeViewport = async (height) => act(async () => {
     viewportHeight = height;
-    // A viewport resize does not resize the intrinsic transcript contents.
     for (const observer of observers) if (observer.targets.has(scroller())) observer.callback([]);
   });
   await resizeViewport(200); assert.equal(scroller().scrollTop, 800);
@@ -189,7 +186,7 @@ test('viewport-only height changes keep bottom followers at latest and leave rea
 test('a layout clamp before ResizeObserver delivery cannot replace the saved reading position', async () => {
   await render(); await readAt(660); await render(beta); await render();
   height = 900;
-  await scroll(scroller(), 660); // Browser clamps to600 before notifying resize.
+  await scroll(scroller(), 660);
   height = 1000;
   await act(async () => { for (const observer of observers) observer.callback([]); });
   assert.deepEqual(position(), [660, 110, 70]);

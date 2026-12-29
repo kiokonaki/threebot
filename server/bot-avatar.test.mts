@@ -10,7 +10,6 @@ import { ensureBotFavicon, renderBotAvatar, syncBotProject } from "./bot-avatar.
 test("the blob fills its icon instead of keeping the study playground's margins", () => {
   const document = new DOMParser().parseFromString(renderBotAvatar({ shape: "blob", color: "teal" }), "image/svg+xml");
   const [, , width, height] = document.documentElement.getAttribute("viewBox").split(/\s+/).map(Number);
-  // The reference blob is 228.541 units across before its login pose scale.
   assert.ok(228.541 / width >= 0.9, "The character should fill at least 90% of its icon width");
   assert.equal(height, width);
 });
@@ -18,7 +17,6 @@ test("the blob fills its icon instead of keeping the study playground's margins"
 test("every reference shape and color renders a standalone SVG with transparent eyes", () => {
   const silhouettes = new Set();
   for (const shape of config.shapes) {
-    // White and black blend into one of T3's themes, so they paint their eyes (see avatar-color.test).
     for (const [color, fill] of Object.entries(config.colors).filter(([color]) => color !== "white" && color !== "black")) {
       const svg = renderBotAvatar({ shape, color });
       const document = new DOMParser().parseFromString(svg, "image/svg+xml");
@@ -37,7 +35,6 @@ test("existing bot shape names keep working and invalid metadata falls back", ()
   for (const [alias, shape] of Object.entries(config.shapeAliases)) {
     assert.equal(renderBotAvatar({ shape: alias, color: "blue" }), renderBotAvatar({ shape, color: "blue" }));
   }
-  // Deliberately not strings: bot.json can hold anything.
   for (const invalid of [undefined, null, "unknown", "__proto__", "toString"] as string[]) {
     assert.equal(renderBotAvatar({ shape: invalid, color: invalid }), renderBotAvatar({ shape: "blob", color: "teal" }));
   }
@@ -95,7 +92,6 @@ test("project favicon follows edits, is readable from disk, and converges withou
       assert.notEqual(project.faviconPath, previousPath);
       assert.equal(await readFile(path.join(workspaceRoot, project.faviconPath!), "utf8"), renderBotAvatar(bot));
     }
-    // Recreate a missing icon after a restore without changing its revision.
     await rm(path.join(workspaceRoot, project.faviconPath!));
     assert.equal(await ensureBotFavicon(bot), project.faviconPath);
     assert.equal(await readFile(path.join(workspaceRoot, project.faviconPath!), "utf8"), renderBotAvatar(bot));

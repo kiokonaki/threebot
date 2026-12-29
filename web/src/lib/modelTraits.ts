@@ -1,7 +1,3 @@
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code v0.1.5):
-// packages/shared/src/model.ts, packages/client-runtime/src/modelTraits.ts,
-// packages/provider-core/src/modelShortName.ts and apps/web/src/components/chat/providerIconUtils.ts.
-// Model option descriptors, their current values and labels, and model display names.
 import type { ModelSelection, ProviderModel, ProviderOptionDescriptor, ProviderOptionSelection } from "./types";
 
 export type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
@@ -13,8 +9,6 @@ function rawSelectionValue(selections: ReadonlyArray<ProviderOptionSelection> | 
   return selections?.find((selection) => selection.id === id)?.value;
 }
 
-// T3 maps prompt-injected values (Ultrathink) back to the default here because it sends them as a
-// prompt prefix. This app sends every value, Ultrathink included, as a plain option.
 function resolveDescriptorChoiceValue(descriptor: SelectDescriptor, raw: string | null | undefined): string | undefined {
   const trimmed = raw?.trim();
   const fallback = descriptor.currentValue ?? descriptor.options.find((option) => option.isDefault)?.id;
@@ -33,7 +27,6 @@ function withDescriptorCurrentValue(descriptor: ProviderOptionDescriptor, raw: s
   return { ...descriptor, currentValue };
 }
 
-/** The model's option descriptors, each carrying the value the selection resolves to. */
 export function getProviderOptionDescriptors(
   model: ProviderModel | null | undefined,
   selections?: ReadonlyArray<ProviderOptionSelection> | null,
@@ -84,7 +77,6 @@ export function replaceDescriptorCurrentValue(
   );
 }
 
-/** What the traits picker shows and edits for one model selection. */
 export function getSelectedTraits(model: ProviderModel | null | undefined, selections: ReadonlyArray<ProviderOptionSelection> | null | undefined) {
   const descriptors = getProviderOptionDescriptors(model, selections);
   const selectDescriptors = descriptors.filter((d): d is SelectDescriptor => d.type === "select");
@@ -144,10 +136,6 @@ export function buildTraitsTriggerDisplay(input: {
   return { label: labels.join(" · "), speedLabel, otherLabels };
 }
 
-/**
- * The selection for a newly picked model. Like T3's sticky provider options, every option the new
- * model also offers (with a valid value) carries over; the rest fall back to the model's defaults.
- */
 export function selectionForModel(instanceId: string, model: ProviderModel | undefined, slug: string, previous?: ReadonlyArray<ProviderOptionSelection>): ModelSelection {
   const descriptors = model?.capabilities?.optionDescriptors ?? [];
   const options = (previous ?? []).filter((option) => {
@@ -159,7 +147,6 @@ export function selectionForModel(instanceId: string, model: ProviderModel | und
   return { instanceId, model: slug, options };
 }
 
-// ---------- model names ----------
 
 const MODEL_FAMILIES_BY_DRIVER: Readonly<Record<string, ReadonlyArray<string>>> = {
   codex: ["GPT-", "GPT "],
@@ -169,7 +156,6 @@ const MODEL_FAMILIES_BY_DRIVER: Readonly<Record<string, ReadonlyArray<string>>> 
 
 const FAMILY_PREFIXES = ["Claude ", "GPT-", "GPT ", "Gemini ", "Muse ", "Grok "] as const;
 
-// Words that describe a variant within a family rather than name a model.
 const VARIANT_WORDS = new Set([
   "pro", "flash", "mini", "max", "lite", "nano", "ultra", "plus", "fast", "turbo", "preview", "latest", "thinking", "reasoning", "build", "code",
   "image", "vision", "audio", "live", "custom", "tools", "exp", "experimental", "chat", "tts", "stt", "non", "transcribe",
@@ -197,7 +183,6 @@ function withoutFamily(name: string, nativeFamilies: ReadonlyArray<string>): str
   return /\s/.test(rest) ? rest : rest.replaceAll("-", " ");
 }
 
-/** "Claude Opus 5.5" -> "Opus 5.5" and "GPT-6.1-Sol" -> "6.1 Sol" under their own provider. */
 export function modelShortName(name: string, nativeFamilies: ReadonlyArray<string>): string | undefined {
   const unprefixed = name.replace(VENDOR_PREFIX, "");
   const short = withoutFamily(unprefixed, nativeFamilies) ?? (namesModel(unprefixed) ? unprefixed : name);

@@ -37,7 +37,6 @@ test("one message per outage to each Bot with work there, and one when the machi
     };
     const here = machine("online", true);
     await alerts.observe([here, machine("online")], work);
-    // A single quiet look is not an outage.
     await alerts.observe([here, machine("asleep")], work);
     assert.equal(posts.length, 0);
     await alerts.observe([here, machine("asleep")], work);
@@ -45,7 +44,6 @@ test("one message per outage to each Bot with work there, and one when the machi
     assert.equal(posts[0].thread, "main-coder");
     assert.match(posts[0].text, /^From Threebot: Air M5 went to sleep with these threads running:/);
     assert.match(posts[0].text, /- \[Fix login\]\(t3-thread:\/\/v2\/m5\/t1\)\n- \[Docs\]\(t3-thread:\/\/v2\/m5\/t2\)/);
-    // No spam while it stays away, even across a gateway restart.
     const restarted = createOutageAlerts({ file, post: async (thread, text) => { posts.push({ thread, text }); } });
     for (let i = 0; i < 5; i++) await restarted.observe([here, machine("unreachable")], work);
     assert.equal(posts.length, 1);
@@ -82,7 +80,6 @@ test("a Bot that couldn't be read or told is tried again during the outage, and 
     const a = { slug: "a", mainThreadId: "main-a", threads: [{ threadId: "t1", title: "A" }] };
     const b = { slug: "b", mainThreadId: "main-b", threads: [{ threadId: "t2", title: "B" }] };
     const c = { slug: "c", mainThreadId: "main-c", threads: [{ threadId: "t3", title: "C" }] };
-    // c's thread can't be read on the first try: a and b are told what's known, c waits.
     const work = async () => {
       if (unreadable) { unreadable = false; throw Object.assign(new Error("couldn't read c"), { partial: [a, b] }); }
       return [a, b, c];

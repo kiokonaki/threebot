@@ -94,7 +94,6 @@ test('a password that changed elsewhere wins over the copy', async () => {
   sessionCalls = 0;
   resetBootForTest();
   setOnline(true);
-  // Answered a beat later, so the first frame is the copy and the answer is the change.
   sessionAnswer = () => new Promise((resolve) => setTimeout(() => resolve({ authenticated: false, passwordRequired: true, accessLogin: false }), 30));
   await keepCopy();
   await boot();
@@ -137,7 +136,6 @@ test('signing out refuses the saves that are still on their way', async () => {
   assert.ok(await app.readView('thread-signout'), 'the transcript was kept');
   await app.forgetDeviceCopy();
   assert.equal(await app.readView('thread-signout'), null, 'signing out forgets it');
-  // A debounced save or a pagehide flush lands after the erase; it must not bring the transcript back.
   await app.writeView(view);
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(await app.readView('thread-signout'), null, 'nothing on screen is saved after signing out');
@@ -160,7 +158,6 @@ test('a deleted conversation leaves no copy behind', async () => {
   await settle();
   assert.equal(await app.readView('thread-gone'), null);
   assert.ok(await app.readView('thread-stays'), 'only that conversation goes');
-  // A save another tab queued before the deletion lands afterwards: it must not bring the transcript back.
   await app.writeView(view);
   assert.equal(await app.readView('thread-gone'), null, 'a deleted conversation stays deleted');
 });
@@ -189,7 +186,6 @@ test('a deletion marker that ages out stops every tab saving instead of letting 
   const view = { v: 1, key: 'thread-deleted-long-ago', savedAt: Date.now(), thread: null, items: [{ id: 'm1', text: 'gone' }], runs: [], requests: [], subagents: [], historyCursor: null, hasMoreHistory: false };
   await app.forgetRecords(['view:thread-deleted-long-ago'], { deleted: true });
   for (let index = 0; index < 500; index++) await app.forgetRecords([`view:other-${index}`], { deleted: true });
-  // An unrelated save prunes the oldest marker, the one that guarded this conversation.
   await app.writeView({ ...view, key: 'thread-unrelated' });
   await app.writeView(view);
   assert.equal(await app.readView('thread-deleted-long-ago'), null, 'the queued save of a deleted conversation still lands nowhere');

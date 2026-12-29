@@ -60,7 +60,7 @@ const ConversationWork = memo(function ConversationWork({ threadId, readOnly }: 
     <QueuedWork state={state} />
     {state.plans.slice(-3).map(plan => <ArtifactPlan key={plan.id} threadId={threadId} plan={plan} />)}
     <GoalCard threadId={threadId} state={state} readOnly={readOnly} />
-    {/* Keyed so a PR linked in two threads gets fresh chip state (read, hide rule, timer) per thread. */}
+    {}
     <TaskChanges key={threadId} state={state} />
     {state.error && <p className="my-2 text-[12px] text-muted" role="status">Task details unavailable. Reconnect to refresh.</p>}
   </>;
@@ -68,7 +68,6 @@ const ConversationWork = memo(function ConversationWork({ threadId, readOnly }: 
 
 const ArtifactPlan = memo(function ArtifactPlan({ threadId, plan }: { threadId: string; plan: Parameters<typeof PlanMessage>[0]["plan"] & { runId?: string } }) {
   const inTranscript = useApp(s => Object.values(s.threadData[threadId]?.items ?? {}).some(item => (item.type === "todo_list" || item.type === "proposed_plan") && item.planId === plan.id));
-  // A plan from a run older than the loaded rows belongs to history not shown yet.
   const beforeLoaded = useApp(s => {
     const data = s.threadData[threadId];
     const floor = data ? loadedRunFloor(Object.values(data.items), data.runs, data.hasMoreHistory === true) : null;
@@ -93,9 +92,7 @@ export function Chat({ bot, threadId = bot.mainThreadId, onBack, embedded = fals
   const identity = threadId ? threadIdentity(bot, threadId, threads) : bot;
   const isChild = !!threadId && threadId !== bot.mainThreadId;
   const tasks = useApp((s) => s.tasks);
-  // Routines that run in their own conversation leave one line each here; the latest few only.
   const ownRoutines = useMemo(() => ownConversationRoutines(bot, tasks, threads), [bot, tasks, threads]);
-  // The threads' run state is part of the key: T3 marks the task done once the prompt is sent, before the reply.
   const ownRoutineKey = ownRoutines.map((task) => reportKey(task, task.threadId ? threads[task.threadId] : undefined)).join("|");
   const [routineReports, setRoutineReports] = useState<RoutineReport[]>([]);
   useEffect(() => {
@@ -138,7 +135,6 @@ export function Chat({ bot, threadId = bot.mainThreadId, onBack, embedded = fals
   }), [runs, providers]);
   const entries = useMemo(() => buildEntries(items, { bot, botsByThread, tasks, requests: data?.requests ?? {}, vaultSites, voiceCalls, modelSwitches: switches, routineReports }), [items, bot, botsByThread, tasks, data?.requests, vaultSites, voiceCalls, switches, routineReports]);
   const activeRun = runs.filter(run => isActiveRun(run) && run.status !== "queued").sort((a, b) => b.ordinal - a.ordinal)[0];
-  // A stale paint is history: it cannot say a run is going on right now.
   const working = Boolean(activeRun) && !shell?.pendingRuntimeRequest && data?.stale !== true;
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -149,14 +145,11 @@ export function Chat({ bot, threadId = bot.mainThreadId, onBack, embedded = fals
   const phrases = working ? workingPhrases(items, activeRun?.id ?? null) : [];
   const phrase = activeRun?.status === "preparing" ? "Getting ready…" : phrases.length ? phrases[tick % phrases.length] : "";
   const status = isChild && threadId ? conversationStatus(threadId) : botStatus(bot);
-  // A page that is not live says so where the Bot's status goes. "Offline" is only claimed when the
-  // browser says so or a live socket went away; otherwise the rows are simply a saved copy.
   const statusText = offline
     ? (data?.stale ? "Offline · Saved copy" : "Offline")
     : data?.stale ? "Saved copy" : statusLine(status);
 
   const { scroller, showJump, onScrollCapture, onUserScrollIntent, visibleEntries, hiddenCount, loadEarlier } = useChatScroll({ threadKey: threadId ?? `bot:${bot.slug}`, loaded: data?.loaded === true, entries });
-  // Older rows of a bounded thread come from T3 page by page; reveal them once they've rendered as hidden entries.
   const [olderLoading, setOlderLoading] = useState(false);
   const [revealOlder, setRevealOlder] = useState(false);
   useEffect(() => { if (revealOlder && hiddenCount > 0) { setRevealOlder(false); loadEarlier(); } }, [revealOlder, hiddenCount, loadEarlier]);
@@ -167,7 +160,6 @@ export function Chat({ bot, threadId = bot.mainThreadId, onBack, embedded = fals
     void loadOlderMessages(threadId).then((added) => setRevealOlder(added)).finally(() => setOlderLoading(false));
   };
   const workspace = useMemo(() => ({ workspaceRoot: bot.workspaceRoot, threadId, openFile: setOpenFile }), [bot.workspaceRoot, threadId]);
-  // Ask in the conversation on screen (a side chat or child thread, not always the main one); a failed send must not vanish with the closed viewer.
   const askAboutFile = useCallback((fileName: string, text: string, path: string | null = null) => {
     if (!threadId) return;
     void sendMessage(bot.slug, aboutFilePrompt(fileName, path, text), [], threadId).catch((error: unknown) => toast(`Couldn't send your message: ${error instanceof Error ? error.message : String(error)}`));
@@ -218,8 +210,6 @@ export function Chat({ bot, threadId = bot.mainThreadId, onBack, embedded = fals
         <WorkspaceFileContext value={workspace}>
         <div className={clsx("chat-messages mx-auto flex w-full max-w-[960px] flex-col px-4 pb-4", embedded ? "pt-3" : "pt-16")}>
           {!data?.loaded && threadId && (data?.copyChecked && offline ? (
-            // Nothing kept for this conversation, and no network to ask: say it instead of spinning.
-            // Online, an empty spinner is honest: the snapshot is on its way.
             <div className="mx-auto flex w-full max-w-[320px] flex-col items-center py-16 text-center" role="status">
               <h2 className="text-[16px] font-medium">Not on this device yet</h2>
               <p className="mt-1 text-[13.5px] text-muted">It will load when the gateway is reachable.</p>
@@ -361,9 +351,7 @@ function EntryView({ entry, prev, bot, threadId, onOpenFile, onReply, accent, on
 }
 
 export function BotBubble({ text, threadId, itemId, runId, onReply }: { text: string; threadId?: string; itemId?: string; runId?: string | null; onReply?: (text: string) => void }) {
-  // Agents often write several short paragraphs; they read best as stacked bubbles.
   const workspace = useContext(WorkspaceFileContext);
-  // A bubble that is only a file link is drawn by the file stack below, with its card, player or thumbnail.
   const parts = splitBubbles(text).filter((part) => !workspace || !soloMarkdownLink(part, (href) => workspaceLinkPath(href, workspace.workspaceRoot, workspace.fromPath)));
   const stackPaths = useMemo(() => workspace ? new Set(messageFileLinks(text, (href) => workspaceLinkPath(href, workspace.workspaceRoot, workspace.fromPath)).map((link) => link.path)) : null, [text, workspace]);
   return (
@@ -387,28 +375,22 @@ export function BotBubble({ text, threadId, itemId, runId, onReply }: { text: st
 const MessageContent = memo(function MessageContent({ text }: { text: string }) {
   const workspace = useContext(WorkspaceFileContext);
   const bots = useApp((s) => s.bots);
-  // Bot polling replaces objects even when names have not changed. Markdown
-  // parsing depends on those names, not on labels, run status or timestamps.
   const referencesKey = JSON.stringify(Object.values(bots).map((b) => ({ slug: b.slug, name: b.name })));
   return useMemo(() => <RichMarkdown bots={Object.values(bots).map((b) => ({ slug: b.slug, name: b.name }))} components={{ a: MessageLink, p: MessageParagraph, img: WorkspaceMessageImage }} urlTransform={(url) => parseThreadLink(url) || url.startsWith("bot:") || (workspace && workspaceLinkPath(url, workspace.workspaceRoot, workspace.fromPath)) ? url : defaultUrlTransform(url)}>{text}</RichMarkdown>, [text, referencesKey, workspace]);
 });
 
-/** Inside a Bot message: the files its stack draws under the text. */
 const FileStackContext = createContext<ReadonlySet<string> | null>(null);
 
-/** A paragraph holding nothing but a workspace-file link renders as the file card, or nothing when the stack below draws that file. */
 function MessageParagraph({ node, children }: ComponentPropsWithoutRef<"p"> & ExtraProps) {
   const workspace = useContext(WorkspaceFileContext);
   const stackPaths = useContext(FileStackContext);
   const solo = workspace && node ? soloFileLinkParagraph(node, (href) => workspaceLinkPath(href, workspace.workspaceRoot, workspace.fromPath)) : null;
   if (!solo || !workspace) return <p>{children}</p>;
-  // Only links the stack found are left to it; a reference-style link, say, keeps its card here.
   if (stackPaths?.has(solo.path)) return null;
   const name = solo.text.trim() || solo.path.split("/").at(-1) || solo.path;
   return <DocumentCard name={name} detail={fileTypeLabel(solo.path)} kind={fileGlyphKind(solo.path)} workspacePath={solo.path} onOpen={() => workspace.openFile(solo.path)} />;
 }
 
-/** Links to the user's Executor (sign-in links Bots post) render as Connect cards. */
 function MessageLink({ href, children }: { href?: string; children?: React.ReactNode }) {
   const workspace = useContext(WorkspaceFileContext);
   const executorUrl = useApp((s) => s.executorUrl);
@@ -427,7 +409,6 @@ function MessageLink({ href, children }: { href?: string; children?: React.React
       const identity = threadIdentity(owner, thread.id, threads);
       return <button className="bot-mention inline-flex items-center gap-1 align-baseline font-medium hover:underline" style={{ color: botTextColor(owner.color) }} onClick={() => selectThread(owner, thread.id)}><Avatar shape={identity.shape} color={identity.color} picture={identity.avatarImage} size={14} />{identity.name}</button>;
     }
-    // A thread on another machine opens in the app, beside the Bot that posted the link.
     const host = selectedBot && reference.environmentId ? selectedBot : null;
     if (host && reference.environmentId) {
       const key = threadKey({ environmentId: reference.environmentId, threadId: reference.threadId });
@@ -440,7 +421,6 @@ function MessageLink({ href, children }: { href?: string; children?: React.React
   if (boardItem) return <BoardItemChip id={boardItem}>{children}</BoardItemChip>;
   const path = href && workspace ? workspaceLinkPath(href, workspace.workspaceRoot, workspace.fromPath) : null;
   if (path && workspace) return <button className="text-left underline" onClick={() => workspace.openFile(path)}>{children}</button>;
-  // Unresolved local paths must never become browser URLs pointing at host files.
   if (!href || (!/^(https?:|mailto:|tel:)/i.test(href) && !href.startsWith("//") && !href.startsWith("#"))) return <>{children}</>;
   if (href && isExecutorUrl(href, executorUrl)) {
     const label = String(Array.isArray(children) ? children.join("") : (children ?? "")).replace(/^connect\s+/i, "") || "app";
@@ -459,12 +439,10 @@ function AttachmentList({ attachments, align, onAsk }: { attachments: unknown[];
   return <ChatAttachmentList attachments={attachments} align={align} onAsk={onAsk} owner={threadId ? `view:${threadId}` : undefined} />;
 }
 
-/** What the agent is doing right now, shown under its name. Quiet states show nothing. */
 function statusLine(status: string) {
   return status === "working" ? "Working…" : status === "waiting" ? "Waiting for you" : status === "failed" ? "Something went wrong" : "";
 }
 
-// ---------- composer ----------
 function useMobileChat() {
   const [mobile, setMobile] = useState(() => window.matchMedia(MOBILE_CHAT_QUERY).matches);
   useEffect(() => {
@@ -504,7 +482,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
   const side = embedded ? null : parseSideCommand(text);
   const freshOn = useApp((s) => !embedded && canStartFresh(threadId, s));
   const startFresh = () => { setFresh(true); ta.current?.focus({ preventScroll: true }); };
-  // The screen's own lines in the composer's menu; the files belong to the shared component.
   const composerActions: ComposerAction[] = [
     ...(sideChatsOn ? [{ key: "side-chat", label: "Side chat", icon: MessageCircle, onSelect: () => void startSideChat(bot, threadId!) }] : []),
     ...(freshOn && !fresh ? [{ key: "start-fresh", label: "Start fresh", icon: Eraser, onSelect: startFresh }] : []),
@@ -515,7 +492,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
     startFresh();
   };
   const submit = () => {
-    // Enter reaches this too, so the offline guard belongs here and not only on the Send button.
     if (offline) return;
     return !atts.length && isClearCommand(text) ? clearCommand() : side ? void submitSide(side.prompt) : /^\/goal(?:\s|$)/.test(text.trim()) && !atts.length ? void submitGoal() : draft.submit();
   };
@@ -527,7 +503,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
   const shellRef = useRef<HTMLDivElement>(null);
   const mobile = useMobileChat();
   const focus = useMemo(() => composerFocusBehavior(mobile), [mobile]);
-  // Mentions: `@` opens the list of visible Bots and picking one inserts plain text.
   const allBots = useApp((s) => s.bots);
   const mentionCandidates: MentionBot[] = useMemo(() => {
     if (availableBots) return availableBots;
@@ -536,7 +511,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
   const archived = useApp((s) => s.bots[bot.slug]?.mainThreadId !== bot.mainThreadId || (threadId ? !!s.threads[threadId]?.archivedAt : false));
   const isComposing = useRef(false);
   const [mention, setMention] = useState<{ start: number; query: string; index: number } | null>(null);
-  /** The exact text the menu was dismissed for with Escape; cleared on the next edit. */
   const mentionDismissed = useRef<string | null>(null);
   const suggestions = useMemo(() => (mention ? mentionSuggestions(mention.query, mentionCandidates) : []), [mention, mentionCandidates]);
 
@@ -570,7 +544,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
   const replying = !!replyTo;
   useEffect(() => {
     if (!replying || !ta.current) return;
-    // Choosing Reply is the explicit request for the keyboard.
     focus.onPointerDown(ta.current);
     ta.current.focus({ preventScroll: true });
   }, [replying, focus]);
@@ -596,7 +569,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
       setListening(false);
       return;
     }
-    // Checking T3 and the microphone takes a moment; a second tap then must not start another recording.
     starting.current = true;
     try { await startDictation(); } finally { starting.current = false; }
   };
@@ -604,7 +576,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
   const startDictation = async () => {
     const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
     const currentLang = voiceLang(readVoiceSettings());
-    // A hosted model (OpenAI or Gemini), when chosen in Settings, wins over the browser and T3.
     const cloud = globalThis.MediaRecorder ? await cloudTranscription().catch(() => null) : null;
     if (cloud?.provider === "openai") return dictateLive(currentLang);
     if (cloud?.provider) return dictateRecorded(currentLang, (pcm) => transcribeInCloud(pcm, currentLang), `${PROVIDER_LABELS[cloud.provider]} couldn't transcribe that.`);
@@ -630,7 +601,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
     const baseText = draft.getSnapshot().text;
     let written = baseText;
     rec.onresult = (ev: any) => {
-      // Typing or sending while listening wins: stop rather than overwrite the draft or refill it.
       if (draft.getSnapshot().text !== written) {
         if (activeRec.current === rec) activeRec.current = null;
         rec.abort?.();
@@ -665,7 +635,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
     }
   };
 
-  /** Streams to OpenAI through the gateway; the text lands in the draft while you speak. */
   const dictateLive = async (currentLang: string) => {
     const problem = await requestMicrophone();
     if (problem) return toast(problem);
@@ -675,7 +644,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
     let written = baseText;
     let session: LiveDictation | null = null;
     const handle = {
-      // The second tap stops the microphone; the last phrase still arrives, so wait for it.
       stop: () => { setTranscribing(true); session?.stop(); },
       abort: () => session?.cancel(),
     };
@@ -683,7 +651,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
       session = await startLiveDictation({
         lang: currentLang,
         onText: (spoken) => {
-          // Typing or sending while dictating wins: stop rather than overwrite the draft.
           if (target.getSnapshot().text !== written) { session?.stop(); return; }
           written = appendDictation(baseText, spoken, currentLang);
           target.setText(written);
@@ -701,7 +668,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
     setListening(true);
   };
 
-  /** Records until the second tap, then T3 Code or a hosted model transcribes it and the text joins the draft. */
   const dictateRecorded = async (currentLang: string, transcribeRecording: (pcm: Float32Array) => Promise<string>, failure: string) => {
     const problem = await requestMicrophone();
     if (problem) return toast(problem);
@@ -796,7 +762,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
               onSelect={(e) => recomputeMention(e.currentTarget.value, e.currentTarget.selectionStart)}
               onChange={(e) => {
                 const target = e.currentTarget;
-                // Typing ends the Escape dismissal.
                 mentionDismissed.current = null;
                 setText(target.value);
                 recomputeMention(target.value, target.selectionStart);
@@ -838,7 +803,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
                     return;
                   }
                 }
-                // A new line in a list item continues the list: Shift+Enter on desktop, Enter on mobile.
                 if (e.key === "Enter" && (mobile || e.shiftKey) && !e.nativeEvent.isComposing) {
                   const el = e.currentTarget;
                   const edit = listNewline(el.value, el.selectionStart, el.selectionEnd);
@@ -870,7 +834,6 @@ function Composer({ bot, threadId, working, embedded, offline, inVoiceChat, onVo
   );
 }
 
-/** A receipt clears the draft, but only work state decides whether Stop disappears. */
 function ComposerRunAction({ threadId, working, hasDraft, inVoiceChat, onVoiceChat }: { threadId: string; working: boolean; hasDraft: boolean; inVoiceChat: boolean; onVoiceChat: () => void }) {
   const state = useRuntimeWork(threadId);
   const shell = useApp(s => s.threads[threadId]);
@@ -881,7 +844,6 @@ function ComposerRunAction({ threadId, working, hasDraft, inVoiceChat, onVoiceCh
   return <IconButton onClick={onVoiceChat} className="size-9 bg-pill text-pill-fg hover:bg-pill hover:text-pill-fg hover:opacity-90" title="Start voice chat"><AudioLines size={17} /></IconButton>;
 }
 
-// ---------- file viewer ----------
 function FileViewer({ bot, threadId, path, onClose, onOpenFile, onAsk }: { bot: Bot; threadId: string | null; path: string; onClose: () => void; onOpenFile: (path: string) => void; onAsk?: (fileName: string, text: string, path: string | null) => void }) {
   const validated = workspaceFilePath(path);
   const ask = validated && onAsk ? (text: string) => onAsk(validated.split("/").at(-1) ?? validated, text, validated) : undefined;

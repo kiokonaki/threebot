@@ -136,7 +136,6 @@ export function RenameBotDialog({ slug }: { slug: string }) {
   );
 }
 
-/** An existing Bot's avatar editor, as in its details: with the objects other Bots drew and "Draw a new object". */
 function BotAvatarEditor({ bot, initial, onSave, onClose }: { bot: Bot; initial: AvatarDraft; onSave: (draft: AvatarDraft) => Promise<void>; onClose: () => void }) {
   const bots = useApp((s) => s.bots);
   const shared = useMemo(() => sharedObjects(Object.values(bots)), [bots]);
@@ -179,7 +178,6 @@ export function DeleteBotDialog({ slug }: { slug: string }) {
   );
 }
 
-/** A Bot made from a project goes back to being that project: nothing of the project is deleted. */
 export function ReleaseBotDialog({ slug }: { slug: string }) {
   const bot = useApp((s) => s.bots[slug]);
   const [busy, setBusy] = useState(false);
